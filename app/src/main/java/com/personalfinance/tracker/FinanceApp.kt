@@ -3,10 +3,15 @@ package com.personalfinance.tracker
 import android.app.Application
 import com.personalfinance.tracker.data.local.AppDatabase
 import com.personalfinance.tracker.data.repository.FinanceRepository
+import com.personalfinance.tracker.data.repository.SettingsRepository
 
 class FinanceApp : Application() {
     val database: AppDatabase by lazy {
         AppDatabase.getInstance(this)
+    }
+
+    val settingsRepository: SettingsRepository by lazy {
+        SettingsRepository(this)
     }
 
     val repository: FinanceRepository by lazy {

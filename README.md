@@ -13,6 +13,11 @@ An offline-first Android app built with Kotlin, Jetpack Compose (Material 3), an
 - **Transactions History:** Date-grouped list, search, type/wallet/category filters with 1-tap clear, swipe-to-delete with **Undo**, and 1-tap duplicate for today.
 - **Monthly Budget Tracker:** Overall monthly spending cap plus optional per-category limits (built-in & custom) with **80%** warning and **100%** over-limit visual indicators and instant post-save alerts.
 - **Seamless Navigation:** Swipe left/right between Dashboard, History, and Budget (`HorizontalPager`) with a stationary month switcher.
+- **Localization, Privacy & Settings:**
+  - **Arabic + English Switch:** Instant English / العربية UI toggle with full right-to-left (RTL) layout.
+  - **Multi-Currency Support:** Switch display currency anytime between `EGP`, `USD`, `EUR`, and `SAR`.
+  - **Fingerprint / PIN App Lock:** Protect your finances using Android's native `BiometricPrompt` (fingerprint, face, or device PIN).
+  - **Daily Offline Reminder:** Schedule a quiet local evening reminder notification (persists across phone reboots, zero internet needed).
 - **Data Safety & Portability:**
   - **Full JSON Backup & Restore (v2, backwards-compatible with v1):** Back up all transactions, budgets, wallets, custom categories, and recurring items to a `.json` file and restore anytime (Merge or Replace All atomically).
   - **CSV Export & Import:** Export the selected month or all time (UTF-8 BOM for Arabic Excel compatibility) and import `.csv` transactions back via Android's system file picker with zero storage permissions needed.

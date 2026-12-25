@@ -37,6 +37,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -62,15 +63,13 @@ import com.personalfinance.tracker.ui.components.TransactionRow
 import com.personalfinance.tracker.ui.components.composeColor
 import com.personalfinance.tracker.ui.components.icon
 import com.personalfinance.tracker.ui.components.statusColor
+import com.personalfinance.tracker.ui.i18n.LocalAppStrings
+import com.personalfinance.tracker.ui.i18n.LocalCurrencyCode
 import com.personalfinance.tracker.ui.theme.ExpenseRed
 import com.personalfinance.tracker.ui.theme.IncomeGreen
 import com.personalfinance.tracker.ui.viewmodel.FinanceUiState
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
-import java.util.Locale
-
-private val SHORT_MONTH_FORMATTER: DateTimeFormatter =
-    DateTimeFormatter.ofPattern("MMM", Locale.ENGLISH)
 
 @Composable
 fun DashboardScreen(
@@ -88,6 +87,7 @@ fun DashboardScreen(
     modifier: Modifier = Modifier,
     listState: LazyListState = rememberLazyListState()
 ) {
+    val strings = LocalAppStrings.current
     var showAddWalletDialog by rememberSaveable { mutableStateOf(false) }
     var editingWalletId by rememberSaveable { mutableStateOf<Long?>(null) }
     val editingWallet = editingWalletId?.let { id ->
@@ -153,7 +153,7 @@ fun DashboardScreen(
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
                     Text(
-                        text = "6-Month Trend",
+                        text = strings.sixMonthTrend,
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold
                     )
@@ -177,7 +177,7 @@ fun DashboardScreen(
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
                     Text(
-                        text = "Spending Breakdown",
+                        text = strings.spendingBreakdown,
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold
                     )
@@ -208,28 +208,32 @@ fun DashboardScreen(
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Text(
-                            text = "Recent Transactions",
+                            text = strings.recentTransactions,
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.SemiBold
                         )
                         TextButton(onClick = onSeeAllTransactions) {
-                            Text("See all")
+                            Text(strings.seeAll)
                         }
                     }
 
                     if (uiState.recentTransactions.isEmpty()) {
                         Text(
-                            text = "Tap + to add your first income, expense, or transfer.",
+                            text = strings.recentEmptyHint,
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)
                         )
                     } else {
                         uiState.recentTransactions.forEachIndexed { index, tx ->
+                            val fromWalletObj = uiState.wallets.firstOrNull { it.id == tx.walletId }
+                            val toWalletObj = uiState.wallets.firstOrNull { it.id == (tx.toWalletId ?: tx.walletId) }
+                            val fromName = fromWalletObj?.let { strings.localizeWallet(it) } ?: uiState.walletName(tx.walletId)
+                            val toName = toWalletObj?.let { strings.localizeWallet(it) } ?: uiState.walletName(tx.toWalletId ?: tx.walletId)
                             val walletLabel = if (tx.type == TransactionType.TRANSFER) {
-                                "${uiState.walletName(tx.walletId)} → ${uiState.walletName(tx.toWalletId ?: tx.walletId)}"
+                                "$fromName → $toName"
                             } else {
-                                uiState.walletName(tx.walletId)
+                                fromName
                             }
                             TransactionRow(
                                 transaction = tx,
@@ -286,6 +290,9 @@ private fun WalletsOverviewCard(
     onAddWallet: () -> Unit,
     onTransferClick: () -> Unit
 ) {
+    val strings = LocalAppStrings.current
+    val currency = LocalCurrencyCode.current
+
     Card(
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(
@@ -305,7 +312,7 @@ private fun WalletsOverviewCard(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Text(
-                    text = "Wallets",
+                    text = strings.wallets,
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold
                 )
@@ -318,7 +325,7 @@ private fun WalletsOverviewCard(
                                 modifier = Modifier.size(18.dp)
                             )
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text("Transfer")
+                            Text(strings.transfer)
                         }
                     }
                     TextButton(onClick = onAddWallet) {
@@ -328,7 +335,7 @@ private fun WalletsOverviewCard(
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(modifier = Modifier.width(2.dp))
-                        Text("Add")
+                        Text(strings.add)
                     }
                 }
             }
@@ -370,7 +377,7 @@ private fun WalletsOverviewCard(
                                     )
                                 }
                                 Text(
-                                    text = "Edit",
+                                    text = strings.edit,
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.primary,
                                     modifier = Modifier
@@ -381,14 +388,14 @@ private fun WalletsOverviewCard(
                             }
 
                             Text(
-                                text = wb.wallet.name,
+                                text = strings.localizeWallet(wb.wallet),
                                 style = MaterialTheme.typography.labelLarge,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
-                                text = MoneyFormatter.format(wb.balanceMinorUnits),
+                                text = MoneyFormatter.format(wb.balanceMinorUnits, currencyCode = currency),
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.Bold,
                                 color = if (wb.balanceMinorUnits < 0L) ExpenseRed else MaterialTheme.colorScheme.onSurface,
@@ -409,6 +416,9 @@ private fun PendingRecurringCard(
     onLogItem: (RecurringItem) -> Unit,
     onManageClick: () -> Unit
 ) {
+    val strings = LocalAppStrings.current
+    val currency = LocalCurrencyCode.current
+
     Card(
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(
@@ -435,13 +445,13 @@ private fun PendingRecurringCard(
                         modifier = Modifier.size(20.dp)
                     )
                     Text(
-                        text = "Recurring Due (${pendingItems.size})",
+                        text = "${strings.recurringDue} (${pendingItems.size})",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold
                     )
                 }
                 TextButton(onClick = onManageClick) {
-                    Text("Manage")
+                    Text(strings.manage)
                 }
             }
 
@@ -460,7 +470,7 @@ private fun PendingRecurringCard(
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
-                            text = "${item.type.label} • ${MoneyFormatter.format(item.amountMinorUnits)} • Day ${item.dayOfMonth}",
+                            text = "${strings.localizeType(item.type)} • ${MoneyFormatter.format(item.amountMinorUnits, currencyCode = currency)} • ${strings.dayPrefix} ${item.dayOfMonth}",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -470,7 +480,7 @@ private fun PendingRecurringCard(
                         onClick = { onLogItem(item) },
                         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 4.dp)
                     ) {
-                        Text("Log")
+                        Text(strings.log)
                     }
                 }
             }
@@ -487,6 +497,12 @@ private fun BalanceSummaryCard(
     totalExpenseMinor: Long,
     monthComparison: MonthComparison?
 ) {
+    val strings = LocalAppStrings.current
+    val currency = LocalCurrencyCode.current
+    val shortMonthFormatter = remember(strings.locale) {
+        DateTimeFormatter.ofPattern("MMM", strings.locale)
+    }
+
     Card(
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(
@@ -502,12 +518,12 @@ private fun BalanceSummaryCard(
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
-                    text = "Current Net Balance",
+                    text = strings.currentNetBalance,
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.85f)
                 )
                 Text(
-                    text = MoneyFormatter.format(netBalanceMinor),
+                    text = MoneyFormatter.format(netBalanceMinor, currencyCode = currency),
                     style = MaterialTheme.typography.headlineLarge,
                     color = MaterialTheme.colorScheme.onPrimary
                 )
@@ -516,7 +532,7 @@ private fun BalanceSummaryCard(
                     color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.14f)
                 ) {
                     Text(
-                        text = "All-Time Balance: ${MoneyFormatter.format(allTimeNetBalanceMinor)}",
+                        text = "${strings.allTimeBalancePrefix} ${MoneyFormatter.format(allTimeNetBalanceMinor, currencyCode = currency)}",
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onPrimary,
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
@@ -548,13 +564,13 @@ private fun BalanceSummaryCard(
                                 modifier = Modifier.height(16.dp)
                             )
                             Text(
-                                text = "Income",
+                                text = strings.income,
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.85f)
                             )
                         }
                         Text(
-                            text = MoneyFormatter.format(totalIncomeMinor),
+                            text = MoneyFormatter.format(totalIncomeMinor, currencyCode = currency),
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onPrimary
@@ -582,13 +598,13 @@ private fun BalanceSummaryCard(
                                 modifier = Modifier.height(16.dp)
                             )
                             Text(
-                                text = "Expenses",
+                                text = strings.expenses,
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.85f)
                             )
                         }
                         Text(
-                            text = MoneyFormatter.format(totalExpenseMinor),
+                            text = MoneyFormatter.format(totalExpenseMinor, currencyCode = currency),
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onPrimary
@@ -598,14 +614,14 @@ private fun BalanceSummaryCard(
             }
 
             if (monthComparison != null) {
-                val prevMonthName = selectedMonth.minusMonths(1).format(SHORT_MONTH_FORMATTER)
+                val prevMonthName = selectedMonth.minusMonths(1).format(shortMonthFormatter)
                 val comparisonText = when {
                     monthComparison.isSpendingLower ->
-                        "↓ ${monthComparison.percentChange}% less spent than $prevMonthName"
+                        "↓ ${monthComparison.percentChange}% ${strings.lessSpentThan} $prevMonthName"
                     monthComparison.isSpendingHigher ->
-                        "↑ ${monthComparison.percentChange}% more spent than $prevMonthName"
+                        "↑ ${monthComparison.percentChange}% ${strings.moreSpentThan} $prevMonthName"
                     else ->
-                        "Same spending as $prevMonthName"
+                        "${strings.sameSpendingAs} $prevMonthName"
                 }
                 Surface(
                     shape = RoundedCornerShape(8.dp),
@@ -629,6 +645,8 @@ private fun BudgetQuickCard(
     uiState: FinanceUiState,
     onClick: () -> Unit
 ) {
+    val strings = LocalAppStrings.current
+    val currency = LocalCurrencyCode.current
     val budget = uiState.overallBudget
     Card(
         modifier = Modifier
@@ -649,20 +667,20 @@ private fun BudgetQuickCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "Monthly Budget",
+                    text = strings.monthlyBudget,
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold
                 )
                 if (budget.status != BudgetStatus.UNSET) {
                     Text(
-                        text = "${budget.percentUsed}% used",
+                        text = "${budget.percentUsed}${strings.percentUsedSuffix}",
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.SemiBold,
                         color = budget.status.statusColor()
                     )
                 } else {
                     Text(
-                        text = "Set limit",
+                        text = strings.setLimit,
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.primary
                     )
@@ -671,7 +689,7 @@ private fun BudgetQuickCard(
 
             if (budget.status == BudgetStatus.UNSET) {
                 Text(
-                    text = "Tap to set a monthly spending cap and get alerts at 80% and 100%.",
+                    text = strings.budgetUnsetHint,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -692,12 +710,12 @@ private fun BudgetQuickCard(
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Text(
-                        text = "Spent ${MoneyFormatter.format(budget.spentMinorUnits)}",
+                        text = "${strings.spentPrefix} ${MoneyFormatter.format(budget.spentMinorUnits, currencyCode = currency)}",
                         style = MaterialTheme.typography.bodySmall,
                         color = ExpenseRed
                     )
                     Text(
-                        text = "Limit ${MoneyFormatter.format(budget.limitMinorUnits)}",
+                        text = "${strings.limitPrefix} ${MoneyFormatter.format(budget.limitMinorUnits, currencyCode = currency)}",
                         style = MaterialTheme.typography.bodySmall,
                         color = IncomeGreen
                     )

@@ -14,16 +14,14 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.personalfinance.tracker.ui.i18n.LocalAppStrings
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
-import java.util.Locale
-
-private val MONTH_YEAR_FORMATTER: DateTimeFormatter =
-    DateTimeFormatter.ofPattern("MMMM yyyy", Locale.ENGLISH)
 
 @Composable
 fun MonthSwitcherBar(
@@ -33,6 +31,11 @@ fun MonthSwitcherBar(
     onResetToCurrentMonth: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val strings = LocalAppStrings.current
+    val formatter = remember(strings.locale) {
+        DateTimeFormatter.ofPattern("MMMM yyyy", strings.locale)
+    }
+
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.medium,
@@ -53,7 +56,7 @@ fun MonthSwitcherBar(
             }
 
             Text(
-                text = selectedMonth.format(MONTH_YEAR_FORMATTER),
+                text = selectedMonth.format(formatter),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
                 modifier = Modifier

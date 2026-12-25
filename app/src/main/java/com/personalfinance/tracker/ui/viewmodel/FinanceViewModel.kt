@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.personalfinance.tracker.data.repository.FinanceRepository
+import com.personalfinance.tracker.data.repository.SettingsRepository
 import com.personalfinance.tracker.domain.model.BackupSnapshot
 import com.personalfinance.tracker.domain.model.BudgetProgress
 import com.personalfinance.tracker.domain.model.BudgetStatus
@@ -56,7 +57,8 @@ private data class CoreDataBundle(
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class FinanceViewModel(
-    private val repository: FinanceRepository
+    private val repository: FinanceRepository,
+    private val settingsRepository: SettingsRepository
 ) : ViewModel() {
 
     private val selectedMonthFlow = MutableStateFlow(YearMonth.now())
@@ -356,6 +358,7 @@ class FinanceViewModel(
         )
 
         val overallLimit = budgets[BudgetProgress.OVERALL_KEY] ?: 0L
+        val currencyCode = settingsRepository.current().currency.code
         if (overallLimit > 0L && afterSummary.totalExpenseMinor > beforeSummary.totalExpenseMinor) {
             val afterOverall = FinanceCalculator.calculateBudgetProgress(
                 budgetKey = BudgetProgress.OVERALL_KEY,
@@ -367,7 +370,8 @@ class FinanceViewModel(
             when (afterOverall.status) {
                 BudgetStatus.EXCEEDED -> {
                     val overAmount = MoneyFormatter.format(
-                        (afterOverall.spentMinorUnits - afterOverall.limitMinorUnits).coerceAtLeast(0L)
+                        (afterOverall.spentMinorUnits - afterOverall.limitMinorUnits).coerceAtLeast(0L),
+                        currencyCode = currencyCode
                     )
                     _alerts.tryEmit(
                         "Over monthly budget (${afterOverall.percentUsed}% used, $overAmount over)"
@@ -517,7 +521,10 @@ class FinanceViewModel(
             }
 
             repository.logRecurringForMonth(item, month)
-            _alerts.tryEmit("Logged \"${item.title}\" (${MoneyFormatter.format(item.amountMinorUnits)})")
+            val currencyCode = settingsRepository.current().currency.code
+            _alerts.tryEmit(
+                "Logged \"${item.title}\" (${MoneyFormatter.format(item.amountMinorUnits, currencyCode = currencyCode)})"
+            )
 
             if (item.type == TransactionType.EXPENSE && beforeSummary != null) {
                 emitBudgetWarningIfTriggered(
@@ -538,13 +545,14 @@ class FinanceViewModel(
         }
         val allCats = CategoryItem.BUILT_IN + repository.getCustomCategoriesOnce()
         val wallets = repository.getWalletsOnce()
-        return CsvExporter.buildCsv(transactions, allCats, wallets)
+        val currencyCode = settingsRepository.current().currency.code
+        return CsvExporter.buildCsv(transactions, allCats, wallets, currencyCode)
     }
 
     suspend fun buildJsonBackup(): Pair<String, BackupSnapshot> {
         val snapshot = BackupSnapshot(
             exportedAtIso = Instant.now().toString(),
-            currencyCode = MoneyFormatter.CURRENCY_CODE,
+            currencyCode = settingsRepository.current().currency.code,
             transactions = repository.getAllTransactionsOnce(),
             budgets = repository.getBudgetsOnce(),
             wallets = repository.getWalletsOnce(),
@@ -569,12 +577,15 @@ class FinanceViewModel(
     }
 
     companion object {
-        fun factory(repository: FinanceRepository): ViewModelProvider.Factory =
+        fun factory(
+            repository: FinanceRepository,
+            settingsRepository: SettingsRepository
+        ): ViewModelProvider.Factory =
             object : ViewModelProvider.Factory {
                 @Suppress("UNCHECKED_CAST")
                 override fun <T : ViewModel> create(modelClass: Class<T>): T {
                     if (modelClass.isAssignableFrom(FinanceViewModel::class.java)) {
-                        return FinanceViewModel(repository) as T
+                        return FinanceViewModel(repository, settingsRepository) as T
                     }
                     throw IllegalArgumentException("Unknown ViewModel class: ${modelClass.name}")
                 }

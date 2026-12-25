@@ -44,6 +44,8 @@ import com.personalfinance.tracker.domain.model.RecurringItem
 import com.personalfinance.tracker.domain.model.TransactionType
 import com.personalfinance.tracker.domain.model.Wallet
 import com.personalfinance.tracker.domain.util.MoneyFormatter
+import com.personalfinance.tracker.ui.i18n.LocalAppStrings
+import com.personalfinance.tracker.ui.i18n.LocalCurrencyCode
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -298,6 +300,8 @@ fun RecurringItemDialog(
     onSave: (RecurringItem) -> Unit,
     onDelete: ((Long) -> Unit)? = null
 ) {
+    val strings = LocalAppStrings.current
+    val currency = LocalCurrencyCode.current
     val dialogKey = initialItem?.id ?: 0L
     var title by rememberSaveable(dialogKey) { mutableStateOf(initialItem?.title ?: "") }
     var typeName by rememberSaveable(dialogKey) {
@@ -373,8 +377,8 @@ fun RecurringItemDialog(
                         amountText = MoneyFormatter.sanitizeAmountInput(it)
                         errorMsg = null
                     },
-                    label = { Text("Amount") },
-                    prefix = { Text("${MoneyFormatter.CURRENCY_CODE} ") },
+                    label = { Text(strings.amount) },
+                    prefix = { Text("$currency ") },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()

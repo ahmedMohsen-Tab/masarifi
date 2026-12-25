@@ -16,6 +16,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -26,13 +27,11 @@ import com.personalfinance.tracker.domain.model.CategoryItem
 import com.personalfinance.tracker.domain.model.Transaction
 import com.personalfinance.tracker.domain.model.TransactionType
 import com.personalfinance.tracker.domain.util.MoneyFormatter
+import com.personalfinance.tracker.ui.i18n.LocalAppStrings
+import com.personalfinance.tracker.ui.i18n.LocalCurrencyCode
 import com.personalfinance.tracker.ui.theme.ExpenseRed
 import com.personalfinance.tracker.ui.theme.IncomeGreen
 import java.time.format.DateTimeFormatter
-import java.util.Locale
-
-private val SHORT_DATE_FORMATTER: DateTimeFormatter =
-    DateTimeFormatter.ofPattern("MMM d", Locale.ENGLISH)
 
 @Composable
 fun TransactionRow(
@@ -44,6 +43,12 @@ fun TransactionRow(
     modifier: Modifier = Modifier,
     onDuplicate: (() -> Unit)? = null
 ) {
+    val strings = LocalAppStrings.current
+    val currency = LocalCurrencyCode.current
+    val shortDateFormatter = remember(strings.locale) {
+        DateTimeFormatter.ofPattern("MMM d", strings.locale)
+    }
+
     val effectiveCategory = if (transaction.type == TransactionType.TRANSFER) {
         CategoryItem.TRANSFER_CATEGORY
     } else {
@@ -57,9 +62,19 @@ fun TransactionRow(
         TransactionType.TRANSFER -> MaterialTheme.colorScheme.primary
     }
     val signedAmount = when (transaction.type) {
-        TransactionType.INCOME -> MoneyFormatter.format(transaction.amountMinorUnits, showPlusSign = true)
-        TransactionType.EXPENSE -> MoneyFormatter.format(-transaction.amountMinorUnits)
-        TransactionType.TRANSFER -> MoneyFormatter.format(transaction.amountMinorUnits)
+        TransactionType.INCOME -> MoneyFormatter.format(
+            transaction.amountMinorUnits,
+            showPlusSign = true,
+            currencyCode = currency
+        )
+        TransactionType.EXPENSE -> MoneyFormatter.format(
+            -transaction.amountMinorUnits,
+            currencyCode = currency
+        )
+        TransactionType.TRANSFER -> MoneyFormatter.format(
+            transaction.amountMinorUnits,
+            currencyCode = currency
+        )
     }
 
     Row(
@@ -91,7 +106,7 @@ fun TransactionRow(
                 text = if (transaction.type == TransactionType.TRANSFER) {
                     walletLabel
                 } else {
-                    effectiveCategory.displayName
+                    strings.localizeCategory(effectiveCategory)
                 },
                 style = MaterialTheme.typography.titleMedium,
                 maxLines = 1,
@@ -102,7 +117,7 @@ fun TransactionRow(
                 if (transaction.type != TransactionType.TRANSFER && walletLabel.isNotBlank()) {
                     add(walletLabel)
                 }
-                if (showDate) add(transaction.date.format(SHORT_DATE_FORMATTER))
+                if (showDate) add(transaction.date.format(shortDateFormatter))
             }
             if (subtitleParts.isNotEmpty()) {
                 Text(

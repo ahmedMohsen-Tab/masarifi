@@ -56,12 +56,15 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.personalfinance.tracker.data.repository.SettingsRepository
+import com.personalfinance.tracker.domain.model.AppSettings
 import com.personalfinance.tracker.domain.model.BackupSnapshot
 import com.personalfinance.tracker.domain.model.CategoryItem
 import com.personalfinance.tracker.domain.model.Transaction
@@ -71,9 +74,12 @@ import com.personalfinance.tracker.domain.util.BackupJsonCodec
 import com.personalfinance.tracker.domain.util.MoneyFormatter
 import com.personalfinance.tracker.ui.components.AppIcons
 import com.personalfinance.tracker.ui.components.MonthSwitcherBar
+import com.personalfinance.tracker.ui.i18n.LocalAppStrings
+import com.personalfinance.tracker.ui.i18n.LocalCurrencyCode
 import com.personalfinance.tracker.ui.screens.AddEditTransactionScreen
 import com.personalfinance.tracker.ui.screens.BudgetScreen
 import com.personalfinance.tracker.ui.screens.DashboardScreen
+import com.personalfinance.tracker.ui.screens.SettingsScreen
 import com.personalfinance.tracker.ui.screens.TransactionsScreen
 import com.personalfinance.tracker.ui.viewmodel.FinanceViewModel
 import kotlinx.coroutines.Dispatchers
@@ -92,6 +98,7 @@ private enum class HomeTab(
 }
 
 private const val HOME_ROUTE = "home"
+private const val SETTINGS_ROUTE = "settings"
 private const val ADD_EDIT_ROUTE = "add_edit/{transactionId}?type={initialType}"
 private fun addEditRoute(
     transactionId: Long,
@@ -101,8 +108,14 @@ private fun addEditRoute(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun FinanceNavGraph(
-    viewModel: FinanceViewModel
+    viewModel: FinanceViewModel,
+    settings: AppSettings,
+    settingsRepository: SettingsRepository,
+    hostActivity: FragmentActivity,
+    onExternalActivityStarting: () -> Unit
 ) {
+    val strings = LocalAppStrings.current
+    val currency = LocalCurrencyCode.current
     val navController = rememberNavController()
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -217,8 +230,8 @@ fun FinanceNavGraph(
             coroutineScope.launch {
                 snackbarHostState.currentSnackbarData?.dismiss()
                 val result = snackbarHostState.showSnackbar(
-                    message = "Deleted transaction",
-                    actionLabel = "Undo",
+                    message = if (strings.isArabic) "تم حذف المعاملة" else "Deleted transaction",
+                    actionLabel = strings.undo,
                     duration = SnackbarDuration.Short
                 )
                 if (result == SnackbarResult.ActionPerformed) {
@@ -228,14 +241,19 @@ fun FinanceNavGraph(
         }
     }
 
-    val handleDuplicateWithUndo: (Transaction) -> Unit = remember(viewModel, snackbarHostState) {
+    val handleDuplicateWithUndo: (Transaction) -> Unit = remember(viewModel, snackbarHostState, currency, strings) {
         { tx ->
             coroutineScope.launch {
                 val created = viewModel.duplicateTransactionForToday(tx)
                 snackbarHostState.currentSnackbarData?.dismiss()
+                val formatted = MoneyFormatter.format(created.amountMinorUnits, currencyCode = currency)
                 val result = snackbarHostState.showSnackbar(
-                    message = "Duplicated (${MoneyFormatter.format(created.amountMinorUnits)}) for today",
-                    actionLabel = "Undo",
+                    message = if (strings.isArabic) {
+                        "تم تكرار ($formatted) لليوم"
+                    } else {
+                        "Duplicated ($formatted) for today"
+                    },
+                    actionLabel = strings.undo,
                     duration = SnackbarDuration.Short
                 )
                 if (result == SnackbarResult.ActionPerformed) {
@@ -298,6 +316,11 @@ fun FinanceNavGraph(
             }
 
             val currentTab = HomeTab.entries[pagerState.currentPage]
+            val currentTitle = when (currentTab) {
+                HomeTab.DASHBOARD -> strings.appTitle
+                HomeTab.HISTORY -> strings.titleTransactions
+                HomeTab.BUDGET -> strings.titleBudgetPlans
+            }
 
             Scaffold(
                 topBar = {
@@ -305,7 +328,7 @@ fun FinanceNavGraph(
                         TopAppBar(
                             title = {
                                 AnimatedContent(
-                                    targetState = currentTab.title,
+                                    targetState = currentTitle,
                                     transitionSpec = {
                                         fadeIn(tween(150)) togetherWith fadeOut(tween(100))
                                     },
@@ -321,7 +344,13 @@ fun FinanceNavGraph(
                                 IconButton(onClick = { showDataDialog = true }) {
                                     Icon(
                                         imageVector = AppIcons.Download,
-                                        contentDescription = "Data and Backup"
+                                        contentDescription = strings.dataAndBackup
+                                    )
+                                }
+                                IconButton(onClick = { navController.navigate(SETTINGS_ROUTE) }) {
+                                    Icon(
+                                        imageVector = AppIcons.Settings,
+                                        contentDescription = strings.titleSettings
                                     )
                                 }
                             }
@@ -340,6 +369,11 @@ fun FinanceNavGraph(
                     NavigationBar {
                         HomeTab.entries.forEachIndexed { index, tab ->
                             val isSelected = pagerState.currentPage == index
+                            val tabLabel = when (tab) {
+                                HomeTab.DASHBOARD -> strings.tabDashboard
+                                HomeTab.HISTORY -> strings.tabHistory
+                                HomeTab.BUDGET -> strings.tabBudget
+                            }
                             NavigationBarItem(
                                 selected = isSelected,
                                 onClick = {
@@ -355,8 +389,8 @@ fun FinanceNavGraph(
                                         jumpToTab(tab)
                                     }
                                 },
-                                icon = { Icon(imageVector = tab.icon, contentDescription = tab.label) },
-                                label = { Text(tab.label) }
+                                icon = { Icon(imageVector = tab.icon, contentDescription = tabLabel) },
+                                label = { Text(tabLabel) }
                             )
                         }
                     }
@@ -429,6 +463,28 @@ fun FinanceNavGraph(
         }
 
         composable(
+            route = SETTINGS_ROUTE,
+            enterTransition = {
+                slideInHorizontally(animationSpec = tween(180)) { it / 3 } +
+                    fadeIn(animationSpec = tween(180))
+            },
+            exitTransition = {
+                slideOutHorizontally(animationSpec = tween(150)) { it / 3 } +
+                    fadeOut(animationSpec = tween(150))
+            }
+        ) {
+            SettingsScreen(
+                settings = settings,
+                hostActivity = hostActivity,
+                onLanguageChange = settingsRepository::setLanguage,
+                onCurrencyChange = settingsRepository::setCurrency,
+                onAppLockChange = settingsRepository::setAppLockEnabled,
+                onReminderChange = settingsRepository::setReminder,
+                onNavigateBack = { navController.popBackStack() }
+            )
+        }
+
+        composable(
             route = ADD_EDIT_ROUTE,
             arguments = listOf(
                 navArgument("transactionId") {
@@ -472,39 +528,41 @@ fun FinanceNavGraph(
     if (showDataDialog) {
         AlertDialog(
             onDismissRequest = { showDataDialog = false },
-            title = { Text("Data & Backup") },
+            title = { Text(strings.dataAndBackup) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
-                        text = "Full Backup (JSON)",
+                        text = strings.fullBackupJson,
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold
                     )
                     Button(
                         onClick = {
                             showDataDialog = false
+                            onExternalActivityStarting()
                             createJsonBackupLauncher.launch("masarifi_backup_${LocalDate.now()}.json")
                         },
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text("Export Full Backup (.json)")
+                        Text(strings.exportFullBackup)
                     }
                     OutlinedButton(
                         onClick = {
                             showDataDialog = false
+                            onExternalActivityStarting()
                             openJsonRestoreLauncher.launch(
                                 arrayOf("application/json", "text/plain", "*/*")
                             )
                         },
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text("Restore from Backup (.json)")
+                        Text(strings.restoreFromBackup)
                     }
 
                     HorizontalDivider(modifier = Modifier.padding(vertical = 2.dp))
 
                     Text(
-                        text = "CSV Spreadsheet",
+                        text = strings.csvSpreadsheet,
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold
                     )
@@ -512,39 +570,42 @@ fun FinanceNavGraph(
                         onClick = {
                             exportAllTime = false
                             showDataDialog = false
+                            onExternalActivityStarting()
                             createCsvLauncher.launch("masarifi_${uiState.selectedMonth}.csv")
                         },
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text("Export Selected Month (${uiState.selectedMonth})")
+                        Text("${strings.exportSelectedMonth} (${uiState.selectedMonth})")
                     }
                     OutlinedButton(
                         onClick = {
                             exportAllTime = true
                             showDataDialog = false
+                            onExternalActivityStarting()
                             createCsvLauncher.launch("masarifi_all_transactions.csv")
                         },
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text("Export All Transactions (.csv)")
+                        Text(strings.exportAllCsv)
                     }
                     OutlinedButton(
                         onClick = {
                             showDataDialog = false
+                            onExternalActivityStarting()
                             openCsvImportLauncher.launch(
                                 arrayOf("text/csv", "text/comma-separated-values", "text/plain", "*/*")
                             )
                         },
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text("Import Transactions (.csv)")
+                        Text(strings.importCsv)
                     }
                 }
             },
             confirmButton = {},
             dismissButton = {
                 TextButton(onClick = { showDataDialog = false }) {
-                    Text("Close")
+                    Text(strings.close)
                 }
             }
         )
@@ -553,11 +614,15 @@ fun FinanceNavGraph(
     pendingRestoreSnapshot?.let { snapshot ->
         AlertDialog(
             onDismissRequest = { pendingRestoreSnapshot = null },
-            title = { Text("Restore Backup") },
+            title = { Text(strings.restoreBackupTitle) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
-                        text = "Backup contains ${snapshot.transactions.size} transactions, ${snapshot.budgets.size} budgets, ${snapshot.wallets.size} wallets, and ${snapshot.recurringItems.size} recurring items. How would you like to restore it?"
+                        text = if (strings.isArabic) {
+                            "تحتوي النسخة الاحتياطية على ${snapshot.transactions.size} معاملة و ${snapshot.budgets.size} ميزانية و ${snapshot.wallets.size} محفظة."
+                        } else {
+                            "Backup contains ${snapshot.transactions.size} transactions, ${snapshot.budgets.size} budgets, ${snapshot.wallets.size} wallets, and ${snapshot.recurringItems.size} recurring items. How would you like to restore it?"
+                        }
                     )
                     Button(
                         onClick = {
@@ -565,13 +630,17 @@ fun FinanceNavGraph(
                             coroutineScope.launch {
                                 viewModel.restoreJsonBackup(snapshot, replaceExisting = false)
                                 snackbarHostState.showSnackbar(
-                                    "Merged ${snapshot.transactions.size} transactions from backup"
+                                    if (strings.isArabic) {
+                                        "تم دمج ${snapshot.transactions.size} معاملة من النسخة الاحتياطية"
+                                    } else {
+                                        "Merged ${snapshot.transactions.size} transactions from backup"
+                                    }
                                 )
                             }
                         },
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text("Merge with Existing Data")
+                        Text(strings.mergeWithExisting)
                     }
                     Button(
                         onClick = {
@@ -579,7 +648,11 @@ fun FinanceNavGraph(
                             coroutineScope.launch {
                                 viewModel.restoreJsonBackup(snapshot, replaceExisting = true)
                                 snackbarHostState.showSnackbar(
-                                    "Restored ${snapshot.transactions.size} transactions and ${snapshot.budgets.size} budgets"
+                                    if (strings.isArabic) {
+                                        "تمت استعادة ${snapshot.transactions.size} معاملة بنجاح"
+                                    } else {
+                                        "Restored ${snapshot.transactions.size} transactions and ${snapshot.budgets.size} budgets"
+                                    }
                                 )
                             }
                         },
@@ -588,14 +661,14 @@ fun FinanceNavGraph(
                         ),
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text("Replace All Current Data")
+                        Text(strings.replaceAllData)
                     }
                 }
             },
             confirmButton = {},
             dismissButton = {
                 TextButton(onClick = { pendingRestoreSnapshot = null }) {
-                    Text("Cancel")
+                    Text(strings.cancel)
                 }
             }
         )

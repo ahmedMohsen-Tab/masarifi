@@ -18,6 +18,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -29,14 +30,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.personalfinance.tracker.domain.model.MonthlyTrendPoint
+import com.personalfinance.tracker.ui.i18n.LocalAppStrings
 import com.personalfinance.tracker.ui.theme.ExpenseRed
 import com.personalfinance.tracker.ui.theme.IncomeGreen
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
-import java.util.Locale
-
-private val TREND_MONTH_FORMATTER: DateTimeFormatter =
-    DateTimeFormatter.ofPattern("MMM", Locale.ENGLISH)
 
 @Composable
 fun SixMonthTrendChart(
@@ -45,9 +43,14 @@ fun SixMonthTrendChart(
     onMonthClick: (YearMonth) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val strings = LocalAppStrings.current
+    val monthFormatter = remember(strings.locale) {
+        DateTimeFormatter.ofPattern("MMM", strings.locale)
+    }
+
     if (points.isEmpty() || points.all { it.incomeMinor == 0L && it.expenseMinor == 0L }) {
         Text(
-            text = "Add transactions over multiple months to see your 6-month trend.",
+            text = strings.trendEmptyHint,
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = modifier
@@ -67,8 +70,8 @@ fun SixMonthTrendChart(
             horizontalArrangement = Arrangement.spacedBy(16.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            LegendDot(label = "Income", color = IncomeGreen)
-            LegendDot(label = "Expenses", color = ExpenseRed)
+            LegendDot(label = strings.income, color = IncomeGreen)
+            LegendDot(label = strings.expenses, color = ExpenseRed)
         }
 
         Canvas(
@@ -146,7 +149,7 @@ fun SixMonthTrendChart(
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = point.yearMonth.format(TREND_MONTH_FORMATTER),
+                        text = point.yearMonth.format(monthFormatter),
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
                         color = if (isSelected) {

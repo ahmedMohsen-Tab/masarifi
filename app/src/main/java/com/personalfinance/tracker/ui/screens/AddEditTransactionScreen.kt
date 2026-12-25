@@ -64,14 +64,12 @@ import com.personalfinance.tracker.ui.components.AppIcons
 import com.personalfinance.tracker.ui.components.CustomCategoryDialog
 import com.personalfinance.tracker.ui.components.composeColor
 import com.personalfinance.tracker.ui.components.icon
+import com.personalfinance.tracker.ui.i18n.LocalAppStrings
+import com.personalfinance.tracker.ui.i18n.LocalCurrencyCode
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
-import java.util.Locale
-
-private val FULL_DATE_FORMATTER: DateTimeFormatter =
-    DateTimeFormatter.ofPattern("EEE, MMM d, yyyy", Locale.ENGLISH)
 
 private val QUICK_ADD_EGP_AMOUNTS: List<Long> = listOf(20L, 50L, 100L, 200L, 500L)
 
@@ -98,6 +96,12 @@ fun AddEditTransactionScreen(
     onDuplicate: (Transaction) -> Unit,
     onNavigateBack: () -> Unit
 ) {
+    val strings = LocalAppStrings.current
+    val currency = LocalCurrencyCode.current
+    val fullDateFormatter = remember(strings.locale) {
+        DateTimeFormatter.ofPattern("EEE, MMM d, yyyy", strings.locale)
+    }
+
     val isEditing = transactionId > 0L
     val defaultWalletId = wallets.firstOrNull()?.id ?: Wallet.DEFAULT_WALLET_ID
     val secondWalletId = wallets.getOrNull(1)?.id ?: defaultWalletId
@@ -167,7 +171,7 @@ fun AddEditTransactionScreen(
             TopAppBar(
                 title = {
                     Text(
-                        text = if (isEditing) "Edit Transaction" else "Add Transaction",
+                        text = if (isEditing) strings.editTransaction else strings.addTransaction,
                         fontWeight = FontWeight.Bold
                     )
                 },
@@ -259,7 +263,7 @@ fun AddEditTransactionScreen(
                             count = types.size
                         )
                     ) {
-                        Text(type.label)
+                        Text(strings.localizeType(type))
                     }
                 }
             }
@@ -272,10 +276,10 @@ fun AddEditTransactionScreen(
                         amountError = null
                     },
                     modifier = Modifier.fillMaxWidth(),
-                    label = { Text("Amount") },
+                    label = { Text(strings.amount) },
                     prefix = {
                         Text(
-                            text = "${MoneyFormatter.CURRENCY_CODE} ",
+                            text = "$currency ",
                             fontWeight = FontWeight.SemiBold
                         )
                     },
@@ -312,7 +316,7 @@ fun AddEditTransactionScreen(
                                     amountText = ""
                                     amountError = null
                                 },
-                                label = { Text("Clear") }
+                                label = { Text(strings.clear) }
                             )
                         }
                     }
@@ -322,7 +326,7 @@ fun AddEditTransactionScreen(
             if (wallets.isNotEmpty()) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        text = if (selectedType == TransactionType.TRANSFER) "From Wallet" else "Wallet",
+                        text = if (selectedType == TransactionType.TRANSFER) strings.fromWallet else strings.wallet,
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold
                     )
@@ -337,7 +341,7 @@ fun AddEditTransactionScreen(
                                     selectedWalletId = wallet.id
                                     walletError = null
                                 },
-                                label = { Text(wallet.name) },
+                                label = { Text(strings.localizeWallet(wallet)) },
                                 leadingIcon = {
                                     Icon(
                                         imageVector = wallet.icon(),
@@ -355,7 +359,7 @@ fun AddEditTransactionScreen(
             if (selectedType == TransactionType.TRANSFER && wallets.size >= 2) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        text = "To Wallet",
+                        text = strings.toWallet,
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold
                     )
@@ -370,7 +374,7 @@ fun AddEditTransactionScreen(
                                     selectedToWalletId = wallet.id
                                     walletError = null
                                 },
-                                label = { Text(wallet.name) },
+                                label = { Text(strings.localizeWallet(wallet)) },
                                 leadingIcon = {
                                     Icon(
                                         imageVector = wallet.icon(),
@@ -395,7 +399,7 @@ fun AddEditTransactionScreen(
             if (selectedType != TransactionType.TRANSFER) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        text = "Category",
+                        text = strings.category,
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold
                     )
@@ -407,7 +411,7 @@ fun AddEditTransactionScreen(
                             FilterChip(
                                 selected = selectedCategoryKey == category.key,
                                 onClick = { selectedCategoryKey = category.key },
-                                label = { Text(category.displayName) },
+                                label = { Text(strings.localizeCategory(category)) },
                                 leadingIcon = {
                                     Icon(
                                         imageVector = category.icon(),
@@ -420,7 +424,7 @@ fun AddEditTransactionScreen(
                         }
                         AssistChip(
                             onClick = { showNewCategoryDialog = true },
-                            label = { Text("New") },
+                            label = { Text(strings.newLabel) },
                             leadingIcon = {
                                 Icon(
                                     imageVector = Icons.Rounded.Add,
@@ -435,7 +439,7 @@ fun AddEditTransactionScreen(
 
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                    text = "Date",
+                    text = strings.date,
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold
                 )
@@ -455,9 +459,9 @@ fun AddEditTransactionScreen(
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.primary
                         )
-                        val prefix = if (selectedDate == LocalDate.now()) "Today • " else ""
+                        val prefix = if (selectedDate == LocalDate.now()) "${strings.today} • " else ""
                         Text(
-                            text = prefix + selectedDate.format(FULL_DATE_FORMATTER),
+                            text = prefix + selectedDate.format(fullDateFormatter),
                             style = MaterialTheme.typography.bodyLarge
                         )
                     }
@@ -468,13 +472,13 @@ fun AddEditTransactionScreen(
                 value = noteText,
                 onValueChange = { if (it.length <= 120) noteText = it },
                 modifier = Modifier.fillMaxWidth(),
-                label = { Text("Note (optional)") },
+                label = { Text(strings.noteOptional) },
                 placeholder = {
                     Text(
                         if (selectedType == TransactionType.TRANSFER) {
-                            "e.g., ATM withdrawal, InstaPay top-up"
+                            strings.noteHintTransfer
                         } else {
-                            "e.g., Groceries, Uber, Monthly rent"
+                            strings.noteHintNormal
                         }
                     )
                 },
@@ -489,11 +493,11 @@ fun AddEditTransactionScreen(
                     if (isSubmitting) return@Button
                     val minorUnits = MoneyFormatter.parseToMinorUnits(amountText)
                     if (minorUnits == null || minorUnits <= 0L) {
-                        amountError = "Enter a valid amount greater than 0 (max 2 decimals)"
+                        amountError = strings.invalidAmountError
                         return@Button
                     }
                     if (selectedType == TransactionType.TRANSFER && selectedToWalletId == selectedWalletId) {
-                        walletError = "Choose two different wallets for a transfer"
+                        walletError = strings.transferSameWalletError
                         return@Button
                     }
 
@@ -520,9 +524,9 @@ fun AddEditTransactionScreen(
             ) {
                 Text(
                     text = when {
-                        isEditing -> "Update Transaction"
-                        selectedType == TransactionType.TRANSFER -> "Save Transfer"
-                        else -> "Save Transaction"
+                        isEditing -> strings.updateTransaction
+                        selectedType == TransactionType.TRANSFER -> strings.saveTransfer
+                        else -> strings.saveTransaction
                     },
                     style = MaterialTheme.typography.titleMedium
                 )
@@ -548,12 +552,12 @@ fun AddEditTransactionScreen(
                         showDatePicker = false
                     }
                 ) {
-                    Text("OK")
+                    Text(strings.ok)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showDatePicker = false }) {
-                    Text("Cancel")
+                    Text(strings.cancel)
                 }
             }
         ) {

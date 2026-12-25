@@ -1,0 +1,372 @@
+package com.personalfinance.tracker.ui.screens
+
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
+import androidx.fragment.app.FragmentActivity
+import com.personalfinance.tracker.domain.model.AppCurrency
+import com.personalfinance.tracker.domain.model.AppLanguage
+import com.personalfinance.tracker.domain.model.AppSettings
+import com.personalfinance.tracker.reminder.ReminderScheduler
+import com.personalfinance.tracker.security.BiometricHelper
+import com.personalfinance.tracker.ui.i18n.LocalAppStrings
+import kotlinx.coroutines.launch
+
+private val REMINDER_HOURS = listOf(19, 20, 21, 22)
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+fun SettingsScreen(
+    settings: AppSettings,
+    hostActivity: FragmentActivity,
+    onLanguageChange: (AppLanguage) -> Unit,
+    onCurrencyChange: (AppCurrency) -> Unit,
+    onAppLockChange: (Boolean) -> Unit,
+    onReminderChange: (Boolean, Int, Int) -> Unit,
+    onNavigateBack: () -> Unit
+) {
+    val strings = LocalAppStrings.current
+    val context = LocalContext.current
+    val snackbarHostState = remember { SnackbarHostState() }
+    val coroutineScope = rememberCoroutineScope()
+
+    val requestNotificationPermission = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            onReminderChange(true, settings.reminderHour, settings.reminderMinute)
+            ReminderScheduler.scheduleDaily(context, settings.reminderHour, settings.reminderMinute)
+            coroutineScope.launch {
+                snackbarHostState.showSnackbar(
+                    if (strings.isArabic) "تم تفعيل التذكير اليومي" else "Daily reminder enabled"
+                )
+            }
+        } else {
+            coroutineScope.launch {
+                snackbarHostState.showSnackbar(
+                    if (strings.isArabic) {
+                        "يرجى السماح بالإشعارات لتفعيل التذكير"
+                    } else {
+                        "Allow notifications to enable daily reminders"
+                    }
+                )
+            }
+        }
+    }
+
+    val enableReminderWithPermission: () -> Unit = {
+        val needsRuntimePermission = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.POST_NOTIFICATIONS
+            ) != PackageManager.PERMISSION_GRANTED
+
+        if (needsRuntimePermission) {
+            requestNotificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+            onReminderChange(true, settings.reminderHour, settings.reminderMinute)
+            ReminderScheduler.scheduleDaily(context, settings.reminderHour, settings.reminderMinute)
+            coroutineScope.launch {
+                snackbarHostState.showSnackbar(
+                    if (strings.isArabic) "تم تفعيل التذكير اليومي" else "Daily reminder enabled"
+                )
+            }
+        }
+    }
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = {
+                    Text(
+                        text = strings.titleSettings,
+                        fontWeight = FontWeight.Bold
+                    )
+                },
+                navigationIcon = {
+                    IconButton(onClick = onNavigateBack) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = "Back"
+                        )
+                    }
+                }
+            )
+        },
+        snackbarHost = { SnackbarHost(hostState = snackbarHostState) }
+    ) { innerPadding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+                .verticalScroll(rememberScrollState())
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            // Language Card
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text(
+                        text = strings.settingsLanguageTitle,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        AppLanguage.entries.forEach { lang ->
+                            FilterChip(
+                                selected = settings.language == lang,
+                                onClick = { onLanguageChange(lang) },
+                                label = { Text(lang.nativeLabel) }
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Currency Card
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text(
+                        text = strings.settingsCurrencyTitle,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        AppCurrency.entries.forEach { curr ->
+                            FilterChip(
+                                selected = settings.currency == curr,
+                                onClick = { onCurrencyChange(curr) },
+                                label = {
+                                    Text(if (strings.isArabic) curr.labelAr else curr.labelEn)
+                                }
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Privacy & App Lock Card
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = strings.settingsPrivacyTitle,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = strings.appLockTitle,
+                                style = MaterialTheme.typography.bodyLarge,
+                                fontWeight = FontWeight.Medium
+                            )
+                            Text(
+                                text = strings.appLockSubtitle,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Switch(
+                            checked = settings.appLockEnabled,
+                            onCheckedChange = { enable ->
+                                if (!enable) {
+                                    onAppLockChange(false)
+                                } else if (!BiometricHelper.isDeviceAuthAvailable(context)) {
+                                    coroutineScope.launch {
+                                        snackbarHostState.showSnackbar(
+                                            if (strings.isArabic) {
+                                                "فعّل البصمة أو الرقم السري من إعدادات الهاتف أولاً"
+                                            } else {
+                                                "Set up a fingerprint or screen PIN in phone Settings first"
+                                            }
+                                        )
+                                    }
+                                } else {
+                                    BiometricHelper.authenticate(
+                                        activity = hostActivity,
+                                        title = strings.appLockTitle,
+                                        subtitle = strings.appLockSubtitle,
+                                        onSuccess = { onAppLockChange(true) },
+                                        onError = { err ->
+                                            coroutineScope.launch {
+                                                snackbarHostState.showSnackbar(err)
+                                            }
+                                        }
+                                    )
+                                }
+                            }
+                        )
+                    }
+                }
+            }
+
+            // Daily Offline Reminder Card
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text(
+                        text = strings.settingsReminderTitle,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = strings.dailyReminderTitle,
+                                style = MaterialTheme.typography.bodyLarge,
+                                fontWeight = FontWeight.Medium
+                            )
+                            Text(
+                                text = strings.dailyReminderSubtitle,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Switch(
+                            checked = settings.reminderEnabled,
+                            onCheckedChange = { enable ->
+                                if (enable) {
+                                    enableReminderWithPermission()
+                                } else {
+                                    onReminderChange(false, settings.reminderHour, settings.reminderMinute)
+                                    ReminderScheduler.cancel(context)
+                                }
+                            }
+                        )
+                    }
+
+                    Text(
+                        text = strings.reminderTimeLabel,
+                        style = MaterialTheme.typography.labelLarge
+                    )
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        REMINDER_HOURS.forEach { hour ->
+                            val label = formatHourLabel(hour, strings.isArabic)
+                            FilterChip(
+                                selected = settings.reminderHour == hour,
+                                onClick = {
+                                    onReminderChange(settings.reminderEnabled, hour, 0)
+                                    if (settings.reminderEnabled) {
+                                        ReminderScheduler.scheduleDaily(context, hour, 0)
+                                    }
+                                },
+                                label = { Text(label) }
+                            )
+                        }
+                    }
+
+                    OutlinedButton(
+                        onClick = {
+                            val sent = ReminderScheduler.showReminderNotification(context)
+                            if (!sent) {
+                                enableReminderWithPermission()
+                            } else {
+                                coroutineScope.launch {
+                                    snackbarHostState.showSnackbar(
+                                        if (strings.isArabic) "تم إرسال الإشعار التجريبي" else "Test notification sent"
+                                    )
+                                }
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(strings.sendTestNotification)
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
+        }
+    }
+}
+
+private fun formatHourLabel(hour24: Int, isArabic: Boolean): String {
+    val hour12 = when {
+        hour24 == 0 -> 12
+        hour24 > 12 -> hour24 - 12
+        else -> hour24
+    }
+    val suffix = if (hour24 >= 12) {
+        if (isArabic) "م" else "PM"
+    } else {
+        if (isArabic) "ص" else "AM"
+    }
+    return "$hour12:00 $suffix"
+}

@@ -14,13 +14,14 @@ object CsvExporter {
     fun buildCsv(
         transactions: List<Transaction>,
         allCategories: List<CategoryItem> = CategoryItem.BUILT_IN,
-        wallets: List<Wallet> = emptyList()
+        wallets: List<Wallet> = emptyList(),
+        currencyCode: String = MoneyFormatter.CURRENCY_CODE
     ): String {
         val walletMap = wallets.associateBy { it.id }
         val sb = StringBuilder()
         // Prepend UTF-8 BOM so Microsoft Excel displays Arabic and other Unicode notes cleanly.
         sb.append(UTF8_BOM)
-        sb.appendLine("Date,Type,Category,Amount (${MoneyFormatter.CURRENCY_CODE}),Note,Wallet")
+        sb.appendLine("Date,Type,Category,Amount ($currencyCode),Note,Wallet")
 
         val sorted = transactions.sortedWith(
             compareByDescending<Transaction> { it.date }.thenByDescending { it.id }

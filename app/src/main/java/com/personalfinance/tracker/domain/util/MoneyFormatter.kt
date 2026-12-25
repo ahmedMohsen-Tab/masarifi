@@ -70,18 +70,22 @@ object MoneyFormatter {
     }
 
     /**
-     * Formats exact minor units into a display currency string, e.g. "EGP 1,250.50" or "-EGP 45.00".
+     * Formats exact minor units into a display currency string, e.g. "EGP 1,250.50" or "-USD 45.00".
      */
-    fun format(minorUnits: Long, showPlusSign: Boolean = false): String {
+    fun format(
+        minorUnits: Long,
+        showPlusSign: Boolean = false,
+        currencyCode: String = CURRENCY_CODE
+    ): String {
         val isNegative = minorUnits < 0L
         val (absMajor, absMinor) = splitAbsoluteMajorMinor(minorUnits)
 
         val wholeFormatted = formatWithCommas(absMajor)
         val minorFormatted = absMinor.toString().padStart(2, '0')
         val prefix = when {
-            isNegative -> "-$CURRENCY_CODE "
-            showPlusSign && minorUnits > 0L -> "+$CURRENCY_CODE "
-            else -> "$CURRENCY_CODE "
+            isNegative -> "-$currencyCode "
+            showPlusSign && minorUnits > 0L -> "+$currencyCode "
+            else -> "$currencyCode "
         }
         return "$prefix$wholeFormatted.$minorFormatted"
     }

@@ -49,6 +49,9 @@ class MoneyFormatterTest {
         assertEquals("-EGP 45.25", MoneyFormatter.format(-4525L))
         assertEquals("+EGP 500.00", MoneyFormatter.format(50000L, showPlusSign = true))
         assertEquals("EGP 0.00", MoneyFormatter.format(0L, showPlusSign = true))
+        assertEquals("USD 1,250.50", MoneyFormatter.format(125050L, currencyCode = "USD"))
+        assertEquals("-EUR 45.00", MoneyFormatter.format(-4500L, currencyCode = "EUR"))
+        assertEquals("+SAR 99.95", MoneyFormatter.format(9995L, showPlusSign = true, currencyCode = "SAR"))
     }
 
     @Test

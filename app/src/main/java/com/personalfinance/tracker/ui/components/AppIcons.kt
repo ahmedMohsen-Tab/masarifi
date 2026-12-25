@@ -331,6 +331,87 @@ object AppIcons {
         }
     }
 
+    val Settings: ImageVector by lazy {
+        icon24("Settings") {
+            path(fill = SolidColor(Color.Black)) {
+                moveTo(19.14f, 12.94f)
+                curveTo(19.18f, 12.64f, 19.2f, 12.33f, 19.2f, 12f)
+                curveTo(19.2f, 11.68f, 19.18f, 11.36f, 19.13f, 11.06f)
+                lineTo(21.16f, 9.48f)
+                curveTo(21.34f, 9.34f, 21.39f, 9.07f, 21.28f, 8.87f)
+                lineTo(19.36f, 5.55f)
+                curveTo(19.24f, 5.33f, 18.99f, 5.26f, 18.77f, 5.33f)
+                lineTo(16.38f, 6.29f)
+                curveTo(15.88f, 5.91f, 15.35f, 5.59f, 14.76f, 5.35f)
+                lineTo(14.4f, 2.81f)
+                curveTo(14.36f, 2.57f, 14.16f, 2.4f, 13.92f, 2.4f)
+                horizontalLineTo(10.08f)
+                curveTo(9.84f, 2.4f, 9.65f, 2.57f, 9.61f, 2.81f)
+                lineTo(9.25f, 5.35f)
+                curveTo(8.66f, 5.59f, 8.12f, 5.92f, 7.63f, 6.29f)
+                lineTo(5.24f, 5.33f)
+                curveTo(5.02f, 5.25f, 4.77f, 5.33f, 4.65f, 5.55f)
+                lineTo(2.74f, 8.87f)
+                curveTo(2.62f, 9.08f, 2.66f, 9.34f, 2.86f, 9.48f)
+                lineTo(4.89f, 11.06f)
+                curveTo(4.84f, 11.36f, 4.8f, 11.69f, 4.8f, 12f)
+                curveTo(4.8f, 12.31f, 4.82f, 12.64f, 4.87f, 12.94f)
+                lineTo(2.84f, 14.52f)
+                curveTo(2.66f, 14.66f, 2.61f, 14.93f, 2.72f, 15.13f)
+                lineTo(4.64f, 18.45f)
+                curveTo(4.76f, 18.67f, 5.01f, 18.74f, 5.23f, 18.67f)
+                lineTo(7.62f, 17.71f)
+                curveTo(8.12f, 18.09f, 8.65f, 18.41f, 9.24f, 18.65f)
+                lineTo(9.6f, 21.19f)
+                curveTo(9.65f, 21.43f, 9.84f, 21.6f, 10.08f, 21.6f)
+                horizontalLineTo(13.92f)
+                curveTo(14.16f, 21.6f, 14.36f, 21.43f, 14.39f, 21.19f)
+                lineTo(14.75f, 18.65f)
+                curveTo(15.34f, 18.41f, 15.88f, 18.09f, 16.37f, 17.71f)
+                lineTo(18.76f, 18.67f)
+                curveTo(18.98f, 18.75f, 19.23f, 18.67f, 19.35f, 18.45f)
+                lineTo(21.27f, 15.13f)
+                curveTo(21.39f, 14.91f, 21.34f, 14.66f, 21.15f, 14.52f)
+                close()
+                moveTo(12f, 15.6f)
+                curveTo(10.02f, 15.6f, 8.4f, 13.98f, 8.4f, 12f)
+                curveTo(8.4f, 10.02f, 10.02f, 8.4f, 12f, 8.4f)
+                curveTo(13.98f, 8.4f, 15.6f, 10.02f, 15.6f, 12f)
+                curveTo(15.6f, 13.98f, 13.98f, 15.6f, 12f, 15.6f)
+                close()
+            }
+        }
+    }
+
+    val Lock: ImageVector by lazy {
+        icon24("Lock") {
+            path(fill = SolidColor(Color.Black)) {
+                moveTo(18f, 8f); horizontalLineTo(17f); verticalLineTo(6f)
+                curveTo(17f, 3.24f, 14.76f, 1f, 12f, 1f)
+                curveTo(9.24f, 1f, 7f, 3.24f, 7f, 6f)
+                verticalLineTo(8f); horizontalLineTo(6f)
+                curveTo(4.9f, 8f, 4f, 8.9f, 4f, 10f)
+                verticalLineTo(20f)
+                curveTo(4f, 21.1f, 4.9f, 22f, 6f, 22f)
+                horizontalLineTo(18f)
+                curveTo(19.1f, 22f, 20f, 21.1f, 20f, 20f)
+                verticalLineTo(10f)
+                curveTo(20f, 8.9f, 19.1f, 8f, 18f, 8f)
+                close()
+                moveTo(12f, 17f)
+                curveTo(10.9f, 17f, 10f, 16.1f, 10f, 15f)
+                curveTo(10f, 13.9f, 10.9f, 13f, 12f, 13f)
+                curveTo(13.1f, 13f, 14f, 13.9f, 14f, 15f)
+                curveTo(14f, 16.1f, 13.1f, 17f, 12f, 17f)
+                close()
+                moveTo(15.1f, 8f); horizontalLineTo(8.9f); verticalLineTo(6f)
+                curveTo(8.9f, 4.29f, 10.29f, 2.9f, 12f, 2.9f)
+                curveTo(13.71f, 2.9f, 15.1f, 4.29f, 15.1f, 6f)
+                verticalLineTo(8f); close()
+            }
+        }
+    }
+
     private inline fun icon24(
         name: String,
         block: ImageVector.Builder.() -> Unit

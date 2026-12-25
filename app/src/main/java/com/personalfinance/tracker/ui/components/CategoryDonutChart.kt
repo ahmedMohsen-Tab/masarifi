@@ -34,6 +34,8 @@ import androidx.compose.ui.unit.sp
 import com.personalfinance.tracker.domain.model.CategoryItem
 import com.personalfinance.tracker.domain.model.CategorySpending
 import com.personalfinance.tracker.domain.util.MoneyFormatter
+import com.personalfinance.tracker.ui.i18n.LocalAppStrings
+import com.personalfinance.tracker.ui.i18n.LocalCurrencyCode
 
 @Composable
 fun CategorySpendingBreakdown(
@@ -42,9 +44,12 @@ fun CategorySpendingBreakdown(
     modifier: Modifier = Modifier,
     onCategoryClick: ((CategoryItem) -> Unit)? = null
 ) {
+    val strings = LocalAppStrings.current
+    val currency = LocalCurrencyCode.current
+
     if (breakdowns.isEmpty() || totalExpenseMinor <= 0L) {
         Text(
-            text = "No expenses recorded for this month yet.",
+            text = strings.noExpensesYet,
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = modifier
@@ -110,7 +115,7 @@ fun CategorySpendingBreakdown(
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Text(
-                    text = "Spent (${MoneyFormatter.CURRENCY_CODE})",
+                    text = "${strings.spentLabel} ($currency)",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
@@ -162,13 +167,13 @@ fun CategorySpendingBreakdown(
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
-                                text = item.category.displayName,
+                                text = strings.localizeCategory(item.category),
                                 style = MaterialTheme.typography.bodyMedium,
                                 fontWeight = FontWeight.Medium
                             )
                         }
                         Text(
-                            text = "${MoneyFormatter.format(item.totalMinorUnits)} (${item.percentageOfExpenses}%)",
+                            text = "${MoneyFormatter.format(item.totalMinorUnits, currencyCode = currency)} (${item.percentageOfExpenses}%)",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )

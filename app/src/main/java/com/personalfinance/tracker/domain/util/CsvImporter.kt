@@ -50,9 +50,10 @@ object CsvImporter {
             val date = parseDate(cols[0].trim())
             val type = parseType(cols[1].trim())
             val catItem = parseCategory(cols[2].trim(), allCategories)
-            val amountMinor = MoneyFormatter.parseToMinorUnits(
-                cols[3].trim().removePrefix(MoneyFormatter.CURRENCY_CODE).trim()
-            )
+            val rawAmountToken = cols[3].trim()
+                .replace(Regex("^[A-Za-z]{3}\\s*"), "")
+                .trim()
+            val amountMinor = MoneyFormatter.parseToMinorUnits(rawAmountToken)
             val rawNote = cols.getOrElse(4) { "" }.trim()
             val note = unescapeFormulaPrefix(rawNote).take(120)
             val walletCol = cols.getOrElse(5) { "" }.trim()

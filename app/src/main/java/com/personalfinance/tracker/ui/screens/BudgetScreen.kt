@@ -57,6 +57,8 @@ import com.personalfinance.tracker.ui.components.RecurringItemDialog
 import com.personalfinance.tracker.ui.components.composeColor
 import com.personalfinance.tracker.ui.components.icon
 import com.personalfinance.tracker.ui.components.statusColor
+import com.personalfinance.tracker.ui.i18n.LocalAppStrings
+import com.personalfinance.tracker.ui.i18n.LocalCurrencyCode
 import com.personalfinance.tracker.ui.theme.IncomeGreen
 import com.personalfinance.tracker.ui.viewmodel.FinanceUiState
 
@@ -73,6 +75,7 @@ fun BudgetScreen(
     modifier: Modifier = Modifier,
     listState: LazyListState = rememberLazyListState()
 ) {
+    val strings = LocalAppStrings.current
     var editingBudgetKey by rememberSaveable { mutableStateOf<String?>(null) }
     val editingBudget = when (val key = editingBudgetKey) {
         null -> null
@@ -130,7 +133,7 @@ fun BudgetScreen(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Text(
-                    text = "Category Limits",
+                    text = strings.categoryLimits,
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold
                 )
@@ -141,7 +144,7 @@ fun BudgetScreen(
                         modifier = Modifier.size(18.dp)
                     )
                     Spacer(modifier = Modifier.width(2.dp))
-                    Text("Custom Category")
+                    Text(strings.customCategory)
                 }
             }
         }
@@ -244,6 +247,9 @@ private fun RecurringSectionCard(
     onEditClick: (RecurringItem) -> Unit,
     onLogClick: (RecurringItem) -> Unit
 ) {
+    val strings = LocalAppStrings.current
+    val currency = LocalCurrencyCode.current
+
     Card(
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(
@@ -271,25 +277,27 @@ private fun RecurringSectionCard(
                         modifier = Modifier.size(20.dp)
                     )
                     Text(
-                        text = "Recurring Bills & Salary",
+                        text = strings.recurringBillsTitle,
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold
                     )
                 }
                 TextButton(onClick = onAddClick) {
-                    Text("+ Add")
+                    Text("+ ${strings.add}")
                 }
             }
 
             if (uiState.recurringItems.isEmpty()) {
                 Text(
-                    text = "Save fixed monthly items (Salary, Rent, Internet) and log them in 1 tap each month.",
+                    text = strings.recurringEmptyHint,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             } else {
                 uiState.recurringItems.forEachIndexed { index, item ->
                     val logged = item.isLoggedFor(uiState.selectedMonth)
+                    val walletObj = uiState.wallets.firstOrNull { it.id == item.walletId }
+                    val walletName = walletObj?.let { strings.localizeWallet(it) } ?: uiState.walletName(item.walletId)
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -307,7 +315,7 @@ private fun RecurringSectionCard(
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
-                                text = "${item.type.label} • ${MoneyFormatter.format(item.amountMinorUnits)} • Day ${item.dayOfMonth} • ${uiState.walletName(item.walletId)}",
+                                text = "${strings.localizeType(item.type)} • ${MoneyFormatter.format(item.amountMinorUnits, currencyCode = currency)} • ${strings.dayPrefix} ${item.dayOfMonth} • $walletName",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
@@ -321,7 +329,7 @@ private fun RecurringSectionCard(
                                 color = IncomeGreen.copy(alpha = 0.14f)
                             ) {
                                 Text(
-                                    text = "Logged ✓",
+                                    text = strings.loggedCheck,
                                     style = MaterialTheme.typography.labelMedium,
                                     fontWeight = FontWeight.SemiBold,
                                     color = IncomeGreen,
@@ -333,7 +341,7 @@ private fun RecurringSectionCard(
                                 onClick = { onLogClick(item) },
                                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
                             ) {
-                                Text("Log")
+                                Text(strings.log)
                             }
                         }
                     }
@@ -353,7 +361,14 @@ private fun BudgetCard(
     onEditClick: () -> Unit,
     onEditCustomCategory: (() -> Unit)?
 ) {
+    val strings = LocalAppStrings.current
+    val currency = LocalCurrencyCode.current
     val statusColor = progress.status.statusColor()
+    val displayLabel = when {
+        isOverall -> strings.overallMonthlyBudget
+        progress.category != null -> strings.localizeCategory(progress.category)
+        else -> progress.label
+    }
 
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -390,7 +405,7 @@ private fun BudgetCard(
                         Spacer(modifier = Modifier.width(8.dp))
                     }
                     Text(
-                        text = progress.label,
+                        text = displayLabel,
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
@@ -401,18 +416,18 @@ private fun BudgetCard(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (onEditCustomCategory != null) {
                         TextButton(onClick = onEditCustomCategory) {
-                            Text("Rename")
+                            Text(strings.rename)
                         }
                     }
                     TextButton(onClick = onEditClick) {
-                        Text(if (progress.status == BudgetStatus.UNSET) "Set limit" else "Edit")
+                        Text(if (progress.status == BudgetStatus.UNSET) strings.setLimit else strings.edit)
                     }
                 }
             }
 
             if (progress.status == BudgetStatus.UNSET) {
                 Text(
-                    text = "Spent this month: ${MoneyFormatter.format(progress.spentMinorUnits)} • No limit set",
+                    text = "${strings.spentPrefix}: ${MoneyFormatter.format(progress.spentMinorUnits, currencyCode = currency)} • ${strings.noLimitSet}",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -436,7 +451,7 @@ private fun BudgetCard(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "${MoneyFormatter.format(progress.spentMinorUnits)} / ${MoneyFormatter.format(progress.limitMinorUnits)}",
+                        text = "${MoneyFormatter.format(progress.spentMinorUnits, currencyCode = currency)} / ${MoneyFormatter.format(progress.limitMinorUnits, currencyCode = currency)}",
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.Medium
                     )
@@ -446,9 +461,9 @@ private fun BudgetCard(
                         color = statusColor.copy(alpha = 0.14f)
                     ) {
                         val badgeText = when (progress.status) {
-                            BudgetStatus.NORMAL -> "${progress.percentUsed}% • On track"
-                            BudgetStatus.WARNING -> "${progress.percentUsed}% • Warning"
-                            BudgetStatus.EXCEEDED -> "${progress.percentUsed}% • Over limit!"
+                            BudgetStatus.NORMAL -> "${progress.percentUsed}% • ${strings.onTrack}"
+                            BudgetStatus.WARNING -> "${progress.percentUsed}% • ${strings.warning}"
+                            BudgetStatus.EXCEEDED -> "${progress.percentUsed}% • ${strings.overLimit}"
                             BudgetStatus.UNSET -> ""
                         }
                         Text(
@@ -462,9 +477,9 @@ private fun BudgetCard(
                 }
 
                 val remainingText = if (progress.remainingMinorUnits >= 0L) {
-                    "Remaining: ${MoneyFormatter.format(progress.remainingMinorUnits)}"
+                    "${strings.remainingPrefix} ${MoneyFormatter.format(progress.remainingMinorUnits, currencyCode = currency)}"
                 } else {
-                    "Over budget by ${MoneyFormatter.format(-progress.remainingMinorUnits)}"
+                    "${strings.overBudgetByPrefix} ${MoneyFormatter.format(-progress.remainingMinorUnits, currencyCode = currency)}"
                 }
                 Text(
                     text = remainingText,
@@ -483,6 +498,14 @@ private fun EditBudgetDialog(
     onSave: (Long) -> Unit,
     onClear: () -> Unit
 ) {
+    val strings = LocalAppStrings.current
+    val currency = LocalCurrencyCode.current
+    val displayLabel = if (progress.category != null) {
+        strings.localizeCategory(progress.category)
+    } else {
+        strings.overallMonthlyBudget
+    }
+
     var input by rememberSaveable(progress.budgetKey) {
         mutableStateOf(
             if (progress.limitMinorUnits > 0L) {
@@ -496,21 +519,17 @@ private fun EditBudgetDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Set ${progress.label}") },
+        title = { Text("${strings.setLimit}: $displayLabel") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
-                    text = "Enter your monthly spending limit in ${MoneyFormatter.CURRENCY_CODE}.",
-                    style = MaterialTheme.typography.bodyMedium
-                )
                 OutlinedTextField(
                     value = input,
                     onValueChange = { raw ->
                         input = MoneyFormatter.sanitizeAmountInput(raw)
                         errorMessage = null
                     },
-                    label = { Text("Monthly Limit") },
-                    prefix = { Text("${MoneyFormatter.CURRENCY_CODE} ") },
+                    label = { Text(strings.monthlyBudget) },
+                    prefix = { Text("$currency ") },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     singleLine = true,
                     isError = errorMessage != null,
@@ -523,24 +542,24 @@ private fun EditBudgetDialog(
                 onClick = {
                     val parsed = MoneyFormatter.parseToMinorUnits(input)
                     if (parsed == null || parsed <= 0L) {
-                        errorMessage = "Enter a valid amount greater than 0"
+                        errorMessage = strings.invalidAmountError
                     } else {
                         onSave(parsed)
                     }
                 }
             ) {
-                Text("Save")
+                Text(strings.save)
             }
         },
         dismissButton = {
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 if (progress.limitMinorUnits > 0L) {
                     TextButton(onClick = onClear) {
-                        Text("Remove")
+                        Text(strings.remove)
                     }
                 }
                 TextButton(onClick = onDismiss) {
-                    Text("Cancel")
+                    Text(strings.cancel)
                 }
             }
         }
