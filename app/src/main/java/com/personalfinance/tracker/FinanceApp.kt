@@ -1,0 +1,18 @@
+package com.personalfinance.tracker
+
+import android.app.Application
+import com.personalfinance.tracker.data.local.AppDatabase
+import com.personalfinance.tracker.data.repository.FinanceRepository
+
+class FinanceApp : Application() {
+    val database: AppDatabase by lazy {
+        AppDatabase.getInstance(this)
+    }
+
+    val repository: FinanceRepository by lazy {
+        FinanceRepository(
+            transactionDao = database.transactionDao(),
+            budgetDao = database.budgetDao()
+        )
+    }
+}
