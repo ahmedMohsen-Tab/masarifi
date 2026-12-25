@@ -10,7 +10,9 @@ An offline-first Android app built with Kotlin, Jetpack Compose (Material 3), an
 - **Transactions History:** Date-grouped list, search, type/category filters with 1-tap clear, swipe-to-delete with **Undo**, and 1-tap duplicate for today.
 - **Monthly Budget Tracker:** Overall monthly spending cap plus optional per-category limits with **80%** warning and **100%** over-limit visual indicators and instant post-save alerts.
 - **Seamless Navigation:** Swipe left/right between Dashboard, History, and Budget (`HorizontalPager`) with a stationary month switcher.
-- **Local CSV Export:** Export the selected month or all time using Android's `CreateDocument("text/csv")` (UTF-8 BOM for Arabic Excel compatibility, zero storage permissions needed).
+- **Data Safety & Portability:**
+  - **Full JSON Backup & Restore:** Back up all transactions and budgets to a `.json` file and restore anytime (Merge or Replace All atomically).
+  - **CSV Export & Import:** Export the selected month or all time (UTF-8 BOM for Arabic Excel compatibility) and import `.csv` transactions back via Android's system file picker with zero storage permissions needed.
 
 ## Tech Stack
 - **UI:** Kotlin + Jetpack Compose (Material 3) + Navigation Compose + `HorizontalPager`

@@ -4,14 +4,19 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.personalfinance.tracker.data.repository.FinanceRepository
+import com.personalfinance.tracker.domain.model.BackupSnapshot
 import com.personalfinance.tracker.domain.model.BudgetProgress
 import com.personalfinance.tracker.domain.model.BudgetStatus
 import com.personalfinance.tracker.domain.model.Category
 import com.personalfinance.tracker.domain.model.Transaction
 import com.personalfinance.tracker.domain.model.TransactionType
+import com.personalfinance.tracker.domain.util.BackupJsonCodec
 import com.personalfinance.tracker.domain.util.CsvExporter
+import com.personalfinance.tracker.domain.util.CsvImportResult
+import com.personalfinance.tracker.domain.util.CsvImporter
 import com.personalfinance.tracker.domain.util.FinanceCalculator
 import com.personalfinance.tracker.domain.util.MoneyFormatter
+import java.time.Instant
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -355,6 +360,28 @@ class FinanceViewModel(
             repository.getTransactionsForMonthOnce(selectedMonthFlow.value)
         }
         return CsvExporter.buildCsv(transactions)
+    }
+
+    suspend fun buildJsonBackup(): Pair<String, BackupSnapshot> {
+        val snapshot = BackupSnapshot(
+            exportedAtIso = Instant.now().toString(),
+            currencyCode = MoneyFormatter.CURRENCY_CODE,
+            transactions = repository.getAllTransactionsOnce(),
+            budgets = repository.getBudgetsOnce()
+        )
+        return Pair(BackupJsonCodec.encode(snapshot), snapshot)
+    }
+
+    suspend fun restoreJsonBackup(snapshot: BackupSnapshot, replaceExisting: Boolean) {
+        repository.restoreBackup(snapshot, replaceExisting)
+    }
+
+    suspend fun importCsvTransactions(rawCsv: String): CsvImportResult {
+        val result = CsvImporter.parseCsv(rawCsv)
+        if (result.transactions.isNotEmpty()) {
+            repository.importTransactions(result.transactions)
+        }
+        return result
     }
 
     companion object {

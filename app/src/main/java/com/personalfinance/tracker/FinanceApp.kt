@@ -11,6 +11,7 @@ class FinanceApp : Application() {
 
     val repository: FinanceRepository by lazy {
         FinanceRepository(
+            database = database,
             transactionDao = database.transactionDao(),
             budgetDao = database.budgetDao()
         )

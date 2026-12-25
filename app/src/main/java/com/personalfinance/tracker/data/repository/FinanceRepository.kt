@@ -1,16 +1,20 @@
 package com.personalfinance.tracker.data.repository
 
+import androidx.room.withTransaction
+import com.personalfinance.tracker.data.local.AppDatabase
 import com.personalfinance.tracker.data.local.BudgetDao
 import com.personalfinance.tracker.data.local.BudgetEntity
 import com.personalfinance.tracker.data.local.TransactionDao
 import com.personalfinance.tracker.data.local.toDomain
 import com.personalfinance.tracker.data.local.toEntity
+import com.personalfinance.tracker.domain.model.BackupSnapshot
 import com.personalfinance.tracker.domain.model.Transaction
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import java.time.YearMonth
 
 class FinanceRepository(
+    private val database: AppDatabase,
     private val transactionDao: TransactionDao,
     private val budgetDao: BudgetDao
 ) {
@@ -73,5 +77,32 @@ class FinanceRepository(
 
     suspend fun getAllTransactionsOnce(): List<Transaction> {
         return transactionDao.getAllOnce().map { it.toDomain() }
+    }
+
+    suspend fun importTransactions(transactions: List<Transaction>) {
+        if (transactions.isEmpty()) return
+        database.withTransaction {
+            transactionDao.insertAll(transactions.map { it.copy(id = 0L).toEntity() })
+        }
+    }
+
+    suspend fun restoreBackup(snapshot: BackupSnapshot, replaceExisting: Boolean) {
+        database.withTransaction {
+            if (replaceExisting) {
+                transactionDao.deleteAll()
+                budgetDao.deleteAll()
+            }
+            if (snapshot.transactions.isNotEmpty()) {
+                transactionDao.insertAll(snapshot.transactions.map { it.copy(id = 0L).toEntity() })
+            }
+            if (snapshot.budgets.isNotEmpty()) {
+                val budgetEntities = snapshot.budgets.entries
+                    .filter { it.value > 0L }
+                    .map { BudgetEntity(budgetKey = it.key, limitMinorUnits = it.value) }
+                if (budgetEntities.isNotEmpty()) {
+                    budgetDao.upsertAll(budgetEntities)
+                }
+            }
+        }
     }
 }

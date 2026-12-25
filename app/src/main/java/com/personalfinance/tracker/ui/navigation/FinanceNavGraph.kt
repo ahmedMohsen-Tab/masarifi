@@ -25,10 +25,13 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.OutlinedButton
@@ -59,10 +62,13 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.personalfinance.tracker.domain.model.BackupSnapshot
 import com.personalfinance.tracker.domain.model.Category
 import com.personalfinance.tracker.domain.model.Transaction
 import com.personalfinance.tracker.domain.model.TransactionType
+import com.personalfinance.tracker.domain.util.BackupJsonCodec
 import com.personalfinance.tracker.domain.util.MoneyFormatter
+import java.time.LocalDate
 import com.personalfinance.tracker.ui.components.AppIcons
 import com.personalfinance.tracker.ui.components.MonthSwitcherBar
 import com.personalfinance.tracker.ui.screens.AddEditTransactionScreen
@@ -104,8 +110,9 @@ fun FinanceNavGraph(
         pageCount = { HomeTab.entries.size }
     )
 
-    var showExportDialog by rememberSaveable { mutableStateOf(false) }
+    var showDataDialog by rememberSaveable { mutableStateOf(false) }
     var exportAllTime by rememberSaveable { mutableStateOf(false) }
+    var pendingRestoreSnapshot by remember { mutableStateOf<BackupSnapshot?>(null) }
 
     val dashboardListState = rememberLazyListState()
     val historyListState = rememberLazyListState()
@@ -128,6 +135,75 @@ fun FinanceNavGraph(
                 "Export failed: ${e.localizedMessage ?: "unknown error"}"
             }
             snackbarHostState.showSnackbar(resultMessage)
+        }
+    }
+
+    val openCsvImportLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        coroutineScope.launch {
+            val resultMessage = try {
+                val rawCsv = withContext(Dispatchers.IO) {
+                    context.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use {
+                        it.readText()
+                    } ?: error("Unable to read selected file")
+                }
+                val importResult = viewModel.importCsvTransactions(rawCsv)
+                when {
+                    importResult.transactions.isEmpty() ->
+                        "No valid transactions found in CSV"
+                    importResult.skippedRows > 0 ->
+                        "Imported ${importResult.transactions.size} transactions (${importResult.skippedRows} skipped)"
+                    else ->
+                        "Imported ${importResult.transactions.size} transactions from CSV"
+                }
+            } catch (e: Exception) {
+                "CSV import failed: ${e.localizedMessage ?: "invalid file"}"
+            }
+            snackbarHostState.showSnackbar(resultMessage)
+        }
+    }
+
+    val createJsonBackupLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/json")
+    ) { uri: Uri? ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        coroutineScope.launch {
+            val resultMessage = try {
+                val (jsonText, snapshot) = viewModel.buildJsonBackup()
+                withContext(Dispatchers.IO) {
+                    context.contentResolver.openOutputStream(uri)?.use { stream ->
+                        stream.write(jsonText.toByteArray(Charsets.UTF_8))
+                    } ?: error("Unable to open backup file")
+                }
+                "Backup saved (${snapshot.transactions.size} transactions, ${snapshot.budgets.size} budgets)"
+            } catch (e: Exception) {
+                "Backup failed: ${e.localizedMessage ?: "unknown error"}"
+            }
+            snackbarHostState.showSnackbar(resultMessage)
+        }
+    }
+
+    val openJsonRestoreLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri: Uri? ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        coroutineScope.launch {
+            try {
+                val rawJson = withContext(Dispatchers.IO) {
+                    context.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use {
+                        it.readText()
+                    } ?: error("Unable to read backup file")
+                }
+                pendingRestoreSnapshot = withContext(Dispatchers.Default) {
+                    BackupJsonCodec.decode(rawJson)
+                }
+            } catch (e: Exception) {
+                snackbarHostState.showSnackbar(
+                    "Invalid backup file: ${e.localizedMessage ?: "unrecognized format"}"
+                )
+            }
         }
     }
 
@@ -230,10 +306,10 @@ fun FinanceNavGraph(
                                 }
                             },
                             actions = {
-                                IconButton(onClick = { showExportDialog = true }) {
+                                IconButton(onClick = { showDataDialog = true }) {
                                     Icon(
                                         imageVector = AppIcons.Download,
-                                        contentDescription = "Export CSV"
+                                        contentDescription = "Data and Backup"
                                     )
                                 }
                             }
@@ -353,39 +429,132 @@ fun FinanceNavGraph(
         }
     }
 
-    if (showExportDialog) {
+    if (showDataDialog) {
         AlertDialog(
-            onDismissRequest = { showExportDialog = false },
-            title = { Text("Export Transactions to CSV") },
+            onDismissRequest = { showDataDialog = false },
+            title = { Text("Data & Backup") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("Choose which transactions to save as a .csv file:")
+                    Text(
+                        text = "Full Backup (JSON)",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold
+                    )
                     Button(
                         onClick = {
-                            exportAllTime = false
-                            showExportDialog = false
-                            val filename = "masarifi_${uiState.selectedMonth}.csv"
-                            createCsvLauncher.launch(filename)
+                            showDataDialog = false
+                            createJsonBackupLauncher.launch("masarifi_backup_${LocalDate.now()}.json")
                         },
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text("Selected Month (${uiState.selectedMonth})")
+                        Text("Export Full Backup (.json)")
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            showDataDialog = false
+                            openJsonRestoreLauncher.launch(
+                                arrayOf("application/json", "text/plain", "*/*")
+                            )
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Restore from Backup (.json)")
+                    }
+
+                    HorizontalDivider(modifier = Modifier.padding(vertical = 2.dp))
+
+                    Text(
+                        text = "CSV Spreadsheet",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    OutlinedButton(
+                        onClick = {
+                            exportAllTime = false
+                            showDataDialog = false
+                            createCsvLauncher.launch("masarifi_${uiState.selectedMonth}.csv")
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Export Selected Month (${uiState.selectedMonth})")
                     }
                     OutlinedButton(
                         onClick = {
                             exportAllTime = true
-                            showExportDialog = false
+                            showDataDialog = false
                             createCsvLauncher.launch("masarifi_all_transactions.csv")
                         },
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text("All Transactions")
+                        Text("Export All Transactions (.csv)")
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            showDataDialog = false
+                            openCsvImportLauncher.launch(
+                                arrayOf("text/csv", "text/comma-separated-values", "text/plain", "*/*")
+                            )
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Import Transactions (.csv)")
                     }
                 }
             },
             confirmButton = {},
             dismissButton = {
-                TextButton(onClick = { showExportDialog = false }) {
+                TextButton(onClick = { showDataDialog = false }) {
+                    Text("Close")
+                }
+            }
+        )
+    }
+
+    pendingRestoreSnapshot?.let { snapshot ->
+        AlertDialog(
+            onDismissRequest = { pendingRestoreSnapshot = null },
+            title = { Text("Restore Backup") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        text = "Backup contains ${snapshot.transactions.size} transactions and ${snapshot.budgets.size} budgets. How would you like to restore it?"
+                    )
+                    Button(
+                        onClick = {
+                            pendingRestoreSnapshot = null
+                            coroutineScope.launch {
+                                viewModel.restoreJsonBackup(snapshot, replaceExisting = false)
+                                snackbarHostState.showSnackbar(
+                                    "Merged ${snapshot.transactions.size} transactions and ${snapshot.budgets.size} budgets"
+                                )
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Merge with Existing Data")
+                    }
+                    Button(
+                        onClick = {
+                            pendingRestoreSnapshot = null
+                            coroutineScope.launch {
+                                viewModel.restoreJsonBackup(snapshot, replaceExisting = true)
+                                snackbarHostState.showSnackbar(
+                                    "Restored ${snapshot.transactions.size} transactions and ${snapshot.budgets.size} budgets"
+                                )
+                            }
+                        },
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.error
+                        ),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("Replace All Current Data")
+                    }
+                }
+            },
+            confirmButton = {},
+            dismissButton = {
+                TextButton(onClick = { pendingRestoreSnapshot = null }) {
                     Text("Cancel")
                 }
             }
