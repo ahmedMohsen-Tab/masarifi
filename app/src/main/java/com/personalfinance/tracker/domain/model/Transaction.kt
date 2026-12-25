@@ -7,6 +7,9 @@ data class Transaction(
     val type: TransactionType,
     val amountMinorUnits: Long,
     val category: Category,
+    val categoryKey: String = category.name,
+    val walletId: Long = Wallet.DEFAULT_WALLET_ID,
+    val toWalletId: Long? = null,
     val note: String,
     val date: LocalDate
 )

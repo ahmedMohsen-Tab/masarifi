@@ -2,13 +2,17 @@ package com.personalfinance.tracker.domain.util
 
 import com.personalfinance.tracker.domain.model.BudgetProgress
 import com.personalfinance.tracker.domain.model.BudgetStatus
-import com.personalfinance.tracker.domain.model.Category
+import com.personalfinance.tracker.domain.model.CategoryItem
 import com.personalfinance.tracker.domain.model.CategorySpending
 import com.personalfinance.tracker.domain.model.MonthComparison
 import com.personalfinance.tracker.domain.model.MonthlySummary
+import com.personalfinance.tracker.domain.model.MonthlyTrendPoint
 import com.personalfinance.tracker.domain.model.Transaction
 import com.personalfinance.tracker.domain.model.TransactionType
+import com.personalfinance.tracker.domain.model.Wallet
+import com.personalfinance.tracker.domain.model.WalletBalance
 import java.math.BigInteger
+import java.time.YearMonth
 
 /**
  * Pure integer financial calculations (no Float or Double currency math, overflow-safe via BigInteger).
@@ -20,10 +24,13 @@ object FinanceCalculator {
     private val BIG_2 = BigInteger.valueOf(2L)
     private val MAX_DISPLAY_PERCENT = BigInteger.valueOf(9999L)
 
-    fun calculateMonthlySummary(transactions: List<Transaction>): MonthlySummary {
+    fun calculateMonthlySummary(
+        transactions: List<Transaction>,
+        allCategories: List<CategoryItem> = CategoryItem.BUILT_IN
+    ): MonthlySummary {
         var totalIncome = 0L
         var totalExpense = 0L
-        val expensesByCategory = mutableMapOf<Category, Long>()
+        val expensesByCategoryKey = mutableMapOf<String, Long>()
 
         for (tx in transactions) {
             when (tx.type) {
@@ -32,8 +39,12 @@ object FinanceCalculator {
                 }
                 TransactionType.EXPENSE -> {
                     totalExpense = saturatingAdd(totalExpense, tx.amountMinorUnits)
-                    val current = expensesByCategory[tx.category] ?: 0L
-                    expensesByCategory[tx.category] = saturatingAdd(current, tx.amountMinorUnits)
+                    val key = tx.categoryKey
+                    val current = expensesByCategoryKey[key] ?: 0L
+                    expensesByCategoryKey[key] = saturatingAdd(current, tx.amountMinorUnits)
+                }
+                TransactionType.TRANSFER -> {
+                    // Internal transfers move money between wallets without changing income/expense totals.
                 }
             }
         }
@@ -41,9 +52,9 @@ object FinanceCalculator {
         val totalExpenseBig = BigInteger.valueOf(totalExpense)
         val halfTotalBig = totalExpenseBig.divide(BIG_2)
 
-        val breakdowns = expensesByCategory.entries
+        val breakdowns = expensesByCategoryKey.entries
             .sortedByDescending { it.value }
-            .map { (category, amount) ->
+            .map { (key, amount) ->
                 val pct = if (totalExpense > 0L) {
                     BigInteger.valueOf(amount)
                         .multiply(BIG_100)
@@ -55,7 +66,7 @@ object FinanceCalculator {
                     0
                 }
                 CategorySpending(
-                    category = category,
+                    category = CategoryItem.resolve(key, allCategories),
                     totalMinorUnits = amount,
                     percentageOfExpenses = pct
                 )
@@ -72,7 +83,7 @@ object FinanceCalculator {
     fun calculateBudgetProgress(
         budgetKey: String,
         label: String,
-        category: Category?,
+        category: CategoryItem?,
         spentMinorUnits: Long,
         limitMinorUnits: Long
     ): BudgetProgress {
@@ -139,6 +150,83 @@ object FinanceCalculator {
             deltaMinor = delta,
             percentChange = pct
         )
+    }
+
+    /**
+     * Computes exact wallet balances across all recorded transactions (including transfers).
+     */
+    fun calculateWalletBalances(
+        wallets: List<Wallet>,
+        allTransactions: List<Transaction>
+    ): List<WalletBalance> {
+        val totals = LinkedHashMap<Long, Long>(wallets.size)
+        for (w in wallets) {
+            totals[w.id] = 0L
+        }
+
+        for (tx in allTransactions) {
+            when (tx.type) {
+                TransactionType.INCOME -> {
+                    val cur = totals[tx.walletId] ?: 0L
+                    totals[tx.walletId] = saturatingAdd(cur, tx.amountMinorUnits)
+                }
+                TransactionType.EXPENSE -> {
+                    val cur = totals[tx.walletId] ?: 0L
+                    totals[tx.walletId] = saturatingSubtract(cur, tx.amountMinorUnits)
+                }
+                TransactionType.TRANSFER -> {
+                    val fromCur = totals[tx.walletId] ?: 0L
+                    totals[tx.walletId] = saturatingSubtract(fromCur, tx.amountMinorUnits)
+                    val destId = tx.toWalletId
+                    if (destId != null && destId != tx.walletId) {
+                        val toCur = totals[destId] ?: 0L
+                        totals[destId] = saturatingAdd(toCur, tx.amountMinorUnits)
+                    }
+                }
+            }
+        }
+
+        return wallets.map { wallet ->
+            WalletBalance(
+                wallet = wallet,
+                balanceMinorUnits = totals[wallet.id] ?: 0L
+            )
+        }
+    }
+
+    /**
+     * Aggregates exact monthly income and expenses for the 6-month window ending at [endMonth].
+     */
+    fun calculateSixMonthTrend(
+        transactions: List<Transaction>,
+        endMonth: YearMonth
+    ): List<MonthlyTrendPoint> {
+        val months = (5 downTo 0).map { offset -> endMonth.minusMonths(offset.toLong()) }
+        val incomeMap = HashMap<YearMonth, Long>(6)
+        val expenseMap = HashMap<YearMonth, Long>(6)
+        val monthSet = months.toHashSet()
+
+        for (tx in transactions) {
+            val ym = YearMonth.from(tx.date)
+            if (ym !in monthSet) continue
+            when (tx.type) {
+                TransactionType.INCOME -> {
+                    incomeMap[ym] = saturatingAdd(incomeMap[ym] ?: 0L, tx.amountMinorUnits)
+                }
+                TransactionType.EXPENSE -> {
+                    expenseMap[ym] = saturatingAdd(expenseMap[ym] ?: 0L, tx.amountMinorUnits)
+                }
+                TransactionType.TRANSFER -> Unit
+            }
+        }
+
+        return months.map { ym ->
+            MonthlyTrendPoint(
+                yearMonth = ym,
+                incomeMinor = incomeMap[ym] ?: 0L,
+                expenseMinor = expenseMap[ym] ?: 0L
+            )
+        }
     }
 
     private fun saturatingAdd(a: Long, b: Long): Long = try {

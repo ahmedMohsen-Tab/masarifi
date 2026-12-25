@@ -23,7 +23,13 @@ interface TransactionDao {
     @Query(
         """
         SELECT COALESCE(
-            SUM(CASE WHEN type = 'INCOME' THEN amountMinorUnits ELSE -amountMinorUnits END),
+            SUM(
+                CASE
+                    WHEN type = 'INCOME' THEN amountMinorUnits
+                    WHEN type = 'EXPENSE' THEN -amountMinorUnits
+                    ELSE 0
+                END
+            ),
             0
         )
         FROM transactions

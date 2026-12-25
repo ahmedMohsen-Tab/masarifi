@@ -243,6 +243,94 @@ object AppIcons {
         }
     }
 
+    val SwapHoriz: ImageVector by lazy {
+        icon24("SwapHoriz") {
+            path(fill = SolidColor(Color.Black)) {
+                moveTo(6.99f, 11f); lineTo(3f, 15f); lineTo(6.99f, 19f); verticalLineTo(16f)
+                horizontalLineTo(14f); verticalLineTo(14f); horizontalLineTo(6.99f); close()
+                moveTo(21f, 9f); lineTo(17.01f, 5f); verticalLineTo(8f); horizontalLineTo(10f)
+                verticalLineTo(10f); horizontalLineTo(17.01f); verticalLineTo(13f); close()
+            }
+        }
+    }
+
+    val CreditCard: ImageVector by lazy {
+        icon24("CreditCard") {
+            path(fill = SolidColor(Color.Black)) {
+                moveTo(20f, 4f); horizontalLineTo(4f)
+                curveTo(2.89f, 4f, 2f, 4.89f, 2f, 6f)
+                verticalLineTo(18f)
+                curveTo(2f, 19.11f, 2.89f, 20f, 4f, 20f)
+                horizontalLineTo(20f)
+                curveTo(21.11f, 20f, 22f, 19.11f, 22f, 18f)
+                verticalLineTo(6f)
+                curveTo(22f, 4.89f, 21.11f, 4f, 20f, 4f)
+                close()
+                moveTo(20f, 18f); horizontalLineTo(4f); verticalLineTo(12f); horizontalLineTo(20f); close()
+                moveTo(20f, 8f); horizontalLineTo(4f); verticalLineTo(6f); horizontalLineTo(20f); close()
+            }
+        }
+    }
+
+    val Smartphone: ImageVector by lazy {
+        icon24("Smartphone") {
+            path(fill = SolidColor(Color.Black)) {
+                moveTo(17f, 1.01f); lineTo(7f, 1f)
+                curveTo(5.9f, 1f, 5f, 1.9f, 5f, 3f)
+                verticalLineTo(21f)
+                curveTo(5f, 22.1f, 5.9f, 23f, 7f, 23f)
+                horizontalLineTo(17f)
+                curveTo(18.1f, 23f, 19f, 22.1f, 19f, 21f)
+                verticalLineTo(3f)
+                curveTo(19f, 1.9f, 18.1f, 1.01f, 17f, 1.01f)
+                close()
+                moveTo(17f, 19f); horizontalLineTo(7f); verticalLineTo(5f); horizontalLineTo(17f); close()
+            }
+        }
+    }
+
+    val AccountBalance: ImageVector by lazy {
+        icon24("AccountBalance") {
+            path(fill = SolidColor(Color.Black)) {
+                moveTo(4f, 10f); verticalLineTo(17f); horizontalLineTo(7f); verticalLineTo(10f); close()
+                moveTo(10.5f, 10f); verticalLineTo(17f); horizontalLineTo(13.5f); verticalLineTo(10f); close()
+                moveTo(2f, 22f); horizontalLineTo(22f); verticalLineTo(19f); horizontalLineTo(2f); close()
+                moveTo(17f, 10f); verticalLineTo(17f); horizontalLineTo(20f); verticalLineTo(10f); close()
+                moveTo(12f, 1f); lineTo(2f, 6f); verticalLineTo(8f); horizontalLineTo(22f); verticalLineTo(6f); close()
+            }
+        }
+    }
+
+    val Repeat: ImageVector by lazy {
+        icon24("Repeat") {
+            path(fill = SolidColor(Color.Black)) {
+                moveTo(7f, 7f); horizontalLineTo(17f); verticalLineTo(10f); lineTo(21f, 6f)
+                lineTo(17f, 2f); verticalLineTo(5f); horizontalLineTo(5f); verticalLineTo(11f)
+                horizontalLineTo(7f); close()
+                moveTo(17f, 17f); horizontalLineTo(7f); verticalLineTo(14f); lineTo(3f, 18f)
+                lineTo(7f, 22f); verticalLineTo(19f); horizontalLineTo(19f); verticalLineTo(13f)
+                horizontalLineTo(17f); close()
+            }
+        }
+    }
+
+    val Label: ImageVector by lazy {
+        icon24("Label") {
+            path(fill = SolidColor(Color.Black)) {
+                moveTo(17.63f, 5.84f)
+                curveTo(17.27f, 5.33f, 16.67f, 5f, 16f, 5f)
+                lineTo(5f, 5.01f)
+                curveTo(3.9f, 5.01f, 3f, 5.9f, 3f, 7f)
+                verticalLineTo(17f)
+                curveTo(3f, 18.1f, 3.9f, 18.99f, 5f, 18.99f)
+                lineTo(16f, 19f)
+                curveTo(16.67f, 19f, 17.27f, 18.67f, 17.63f, 18.16f)
+                lineTo(22f, 12f)
+                close()
+            }
+        }
+    }
+
     private inline fun icon24(
         name: String,
         block: ImageVector.Builder.() -> Unit

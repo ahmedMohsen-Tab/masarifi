@@ -2,12 +2,16 @@ package com.personalfinance.tracker.domain.util
 
 import com.personalfinance.tracker.domain.model.BackupSnapshot
 import com.personalfinance.tracker.domain.model.Category
+import com.personalfinance.tracker.domain.model.CategoryItem
+import com.personalfinance.tracker.domain.model.CategoryScope
+import com.personalfinance.tracker.domain.model.RecurringItem
 import com.personalfinance.tracker.domain.model.Transaction
 import com.personalfinance.tracker.domain.model.TransactionType
+import com.personalfinance.tracker.domain.model.Wallet
 import java.time.LocalDate
 
 /**
- * Pure-Kotlin JSON serializer and parser for full Masarifi backups.
+ * Pure-Kotlin JSON serializer and parser for full Masarifi backups (v1 & v2).
  * Keeps exact Long minor units (never converts currency values through Double) and works
  * in both Android runtime and plain JVM unit tests with zero external JSON libraries.
  */
@@ -33,6 +37,62 @@ object BackupJsonCodec {
             sb.appendLine("},")
         }
 
+        sb.append("  \"wallets\": [")
+        if (snapshot.wallets.isNotEmpty()) {
+            sb.appendLine()
+            snapshot.wallets.forEachIndexed { index, w ->
+                val comma = if (index < snapshot.wallets.lastIndex) "," else ""
+                sb.appendLine("    {")
+                sb.appendLine("      \"id\": ${w.id},")
+                sb.appendLine("      \"name\": \"${escapeJson(w.name)}\",")
+                sb.appendLine("      \"iconKey\": \"${escapeJson(w.iconKey)}\",")
+                sb.appendLine("      \"colorArgb\": ${w.colorArgb}")
+                sb.appendLine("    }$comma")
+            }
+            sb.appendLine("  ],")
+        } else {
+            sb.appendLine("],")
+        }
+
+        sb.append("  \"customCategories\": [")
+        if (snapshot.customCategories.isNotEmpty()) {
+            sb.appendLine()
+            snapshot.customCategories.forEachIndexed { index, c ->
+                val comma = if (index < snapshot.customCategories.lastIndex) "," else ""
+                sb.appendLine("    {")
+                sb.appendLine("      \"key\": \"${escapeJson(c.key)}\",")
+                sb.appendLine("      \"displayName\": \"${escapeJson(c.displayName)}\",")
+                sb.appendLine("      \"colorArgb\": ${c.colorArgb},")
+                sb.appendLine("      \"scope\": \"${c.scope.name}\"")
+                sb.appendLine("    }$comma")
+            }
+            sb.appendLine("  ],")
+        } else {
+            sb.appendLine("],")
+        }
+
+        sb.append("  \"recurringItems\": [")
+        if (snapshot.recurringItems.isNotEmpty()) {
+            sb.appendLine()
+            snapshot.recurringItems.forEachIndexed { index, r ->
+                val comma = if (index < snapshot.recurringItems.lastIndex) "," else ""
+                sb.appendLine("    {")
+                sb.appendLine("      \"title\": \"${escapeJson(r.title)}\",")
+                sb.appendLine("      \"type\": \"${r.type.name}\",")
+                sb.appendLine("      \"amountMinorUnits\": ${r.amountMinorUnits},")
+                sb.appendLine("      \"categoryKey\": \"${escapeJson(r.categoryKey)}\",")
+                sb.appendLine("      \"walletId\": ${r.walletId},")
+                sb.appendLine("      \"dayOfMonth\": ${r.dayOfMonth},")
+                sb.appendLine("      \"note\": \"${escapeJson(r.note)}\",")
+                val lastLoggedJson = r.lastLoggedYearMonth?.let { "\"${escapeJson(it)}\"" } ?: "null"
+                sb.appendLine("      \"lastLoggedYearMonth\": $lastLoggedJson")
+                sb.appendLine("    }$comma")
+            }
+            sb.appendLine("  ],")
+        } else {
+            sb.appendLine("],")
+        }
+
         sb.append("  \"transactions\": [")
         if (snapshot.transactions.isNotEmpty()) {
             sb.appendLine()
@@ -41,7 +101,10 @@ object BackupJsonCodec {
                 sb.appendLine("    {")
                 sb.appendLine("      \"type\": \"${tx.type.name}\",")
                 sb.appendLine("      \"amountMinorUnits\": ${tx.amountMinorUnits},")
-                sb.appendLine("      \"category\": \"${tx.category.name}\",")
+                sb.appendLine("      \"category\": \"${escapeJson(tx.categoryKey)}\",")
+                sb.appendLine("      \"walletId\": ${tx.walletId},")
+                val toWalletJson = tx.toWalletId?.toString() ?: "null"
+                sb.appendLine("      \"toWalletId\": $toWalletJson,")
                 sb.appendLine("      \"note\": \"${escapeJson(tx.note)}\",")
                 sb.appendLine("      \"dateEpochDay\": ${tx.date.toEpochDay()}")
                 sb.appendLine("    }$comma")
@@ -78,6 +141,79 @@ object BackupJsonCodec {
             }
         }
 
+        val wallets = mutableListOf<Wallet>()
+        @Suppress("UNCHECKED_CAST")
+        val rawWallets = root["wallets"] as? List<Any?>
+        if (rawWallets != null) {
+            for (item in rawWallets) {
+                @Suppress("UNCHECKED_CAST")
+                val obj = item as? Map<String, Any?> ?: continue
+                val id = obj["id"] as? Long ?: 0L
+                val name = (obj["name"] as? String)?.trim() ?: continue
+                if (name.isEmpty()) continue
+                val iconKey = obj["iconKey"] as? String ?: Wallet.ICON_CASH
+                val color = obj["colorArgb"] as? Long ?: 0xFF2E7D32
+                wallets.add(Wallet(id = id, name = name, iconKey = iconKey, colorArgb = color))
+            }
+        }
+
+        val customCategories = mutableListOf<CategoryItem>()
+        @Suppress("UNCHECKED_CAST")
+        val rawCategories = root["customCategories"] as? List<Any?>
+        if (rawCategories != null) {
+            for (item in rawCategories) {
+                @Suppress("UNCHECKED_CAST")
+                val obj = item as? Map<String, Any?> ?: continue
+                val key = (obj["key"] as? String)?.trim() ?: continue
+                val name = (obj["displayName"] as? String)?.trim() ?: continue
+                if (key.isEmpty() || name.isEmpty()) continue
+                val color = obj["colorArgb"] as? Long ?: 0xFF5C7AEA
+                val scope = CategoryScope.fromNameOrDefault(obj["scope"] as? String ?: "EXPENSE")
+                customCategories.add(
+                    CategoryItem(
+                        key = key,
+                        displayName = name,
+                        colorArgb = color,
+                        scope = scope,
+                        isCustom = true
+                    )
+                )
+            }
+        }
+
+        val recurringItems = mutableListOf<RecurringItem>()
+        @Suppress("UNCHECKED_CAST")
+        val rawRecurring = root["recurringItems"] as? List<Any?>
+        if (rawRecurring != null) {
+            for (item in rawRecurring) {
+                @Suppress("UNCHECKED_CAST")
+                val obj = item as? Map<String, Any?> ?: continue
+                val title = (obj["title"] as? String)?.trim() ?: continue
+                val amountMinor = obj["amountMinorUnits"] as? Long ?: continue
+                if (title.isEmpty() || amountMinor <= 0L) continue
+                val type = TransactionType.fromNameOrDefault(obj["type"] as? String ?: "EXPENSE")
+                if (type == TransactionType.TRANSFER) continue
+                val catKey = obj["categoryKey"] as? String ?: Category.OTHER.name
+                val walletId = obj["walletId"] as? Long ?: Wallet.DEFAULT_WALLET_ID
+                val day = ((obj["dayOfMonth"] as? Long) ?: 1L).toInt().coerceIn(1, 28)
+                val note = (obj["note"] as? String ?: "").take(120)
+                val lastLogged = obj["lastLoggedYearMonth"] as? String
+                recurringItems.add(
+                    RecurringItem(
+                        id = 0L,
+                        title = title,
+                        type = type,
+                        amountMinorUnits = amountMinor,
+                        categoryKey = catKey,
+                        walletId = walletId,
+                        dayOfMonth = day,
+                        note = note,
+                        lastLoggedYearMonth = lastLogged
+                    )
+                )
+            }
+        }
+
         val transactions = mutableListOf<Transaction>()
         @Suppress("UNCHECKED_CAST")
         val rawTxs = root["transactions"] as? List<Any?>
@@ -92,6 +228,8 @@ object BackupJsonCodec {
                 ?: throw IllegalArgumentException("Transaction missing amountMinorUnits")
             if (amountMinor <= 0L) continue
             val categoryStr = obj["category"] as? String ?: Category.OTHER.name
+            val walletId = obj["walletId"] as? Long ?: Wallet.DEFAULT_WALLET_ID
+            val toWalletId = obj["toWalletId"] as? Long
             val note = (obj["note"] as? String ?: "").take(120)
             val dateEpochDay = obj["dateEpochDay"] as? Long
                 ?: throw IllegalArgumentException("Transaction missing dateEpochDay")
@@ -102,6 +240,9 @@ object BackupJsonCodec {
                     type = TransactionType.fromNameOrDefault(typeStr),
                     amountMinorUnits = amountMinor,
                     category = Category.fromNameOrDefault(categoryStr),
+                    categoryKey = categoryStr,
+                    walletId = walletId,
+                    toWalletId = toWalletId,
                     note = note,
                     date = LocalDate.ofEpochDay(dateEpochDay)
                 )
@@ -113,7 +254,10 @@ object BackupJsonCodec {
             exportedAtIso = exportedAt,
             currencyCode = currency,
             transactions = transactions,
-            budgets = budgets
+            budgets = budgets,
+            wallets = wallets,
+            customCategories = customCategories,
+            recurringItems = recurringItems
         )
     }
 

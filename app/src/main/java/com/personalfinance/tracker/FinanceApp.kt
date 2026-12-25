@@ -13,7 +13,10 @@ class FinanceApp : Application() {
         FinanceRepository(
             database = database,
             transactionDao = database.transactionDao(),
-            budgetDao = database.budgetDao()
+            budgetDao = database.budgetDao(),
+            walletDao = database.walletDao(),
+            customCategoryDao = database.customCategoryDao(),
+            recurringItemDao = database.recurringItemDao()
         )
     }
 }

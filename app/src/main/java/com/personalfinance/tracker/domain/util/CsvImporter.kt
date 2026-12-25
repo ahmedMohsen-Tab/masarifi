@@ -1,8 +1,10 @@
 package com.personalfinance.tracker.domain.util
 
 import com.personalfinance.tracker.domain.model.Category
+import com.personalfinance.tracker.domain.model.CategoryItem
 import com.personalfinance.tracker.domain.model.Transaction
 import com.personalfinance.tracker.domain.model.TransactionType
+import com.personalfinance.tracker.domain.model.Wallet
 import java.time.LocalDate
 import java.time.format.DateTimeParseException
 
@@ -18,7 +20,11 @@ data class CsvImportResult(
 object CsvImporter {
     private val FORMULA_PREFIXES = setOf('=', '+', '-', '@', '\t', '\r')
 
-    fun parseCsv(rawCsv: String): CsvImportResult {
+    fun parseCsv(
+        rawCsv: String,
+        allCategories: List<CategoryItem> = CategoryItem.BUILT_IN,
+        wallets: List<Wallet> = emptyList()
+    ): CsvImportResult {
         val cleaned = rawCsv.removePrefix(CsvExporter.UTF8_BOM)
         val rows = parseRows(cleaned)
         if (rows.isEmpty()) {
@@ -43,16 +49,42 @@ object CsvImporter {
 
             val date = parseDate(cols[0].trim())
             val type = parseType(cols[1].trim())
-            val category = parseCategory(cols[2].trim())
+            val catItem = parseCategory(cols[2].trim(), allCategories)
             val amountMinor = MoneyFormatter.parseToMinorUnits(
                 cols[3].trim().removePrefix(MoneyFormatter.CURRENCY_CODE).trim()
             )
             val rawNote = cols.getOrElse(4) { "" }.trim()
             val note = unescapeFormulaPrefix(rawNote).take(120)
+            val walletCol = cols.getOrElse(5) { "" }.trim()
 
             if (date == null || type == null || amountMinor == null || amountMinor <= 0L) {
                 skipped++
                 continue
+            }
+
+            var walletId = Wallet.DEFAULT_WALLET_ID
+            var toWalletId: Long? = null
+
+            if (type == TransactionType.TRANSFER && walletCol.contains("->")) {
+                val parts = walletCol.split("->")
+                val fromName = parts[0].trim()
+                val toName = parts.getOrElse(1) { "" }.trim()
+                walletId = wallets.firstOrNull { it.name.equals(fromName, ignoreCase = true) }?.id
+                    ?: Wallet.DEFAULT_WALLET_ID
+                toWalletId = wallets.firstOrNull { it.name.equals(toName, ignoreCase = true) }?.id
+                if (toWalletId == null || toWalletId == walletId) {
+                    skipped++
+                    continue
+                }
+            } else if (walletCol.isNotBlank()) {
+                walletId = wallets.firstOrNull { it.name.equals(walletCol, ignoreCase = true) }?.id
+                    ?: Wallet.DEFAULT_WALLET_ID
+            }
+
+            val resolvedCategoryKey = if (type == TransactionType.TRANSFER) {
+                CategoryItem.TRANSFER_CATEGORY.key
+            } else {
+                catItem.key
             }
 
             parsed.add(
@@ -60,7 +92,10 @@ object CsvImporter {
                     id = 0L,
                     type = type,
                     amountMinorUnits = amountMinor,
-                    category = category,
+                    category = Category.fromNameOrDefault(resolvedCategoryKey),
+                    categoryKey = resolvedCategoryKey,
+                    walletId = walletId,
+                    toWalletId = toWalletId,
                     note = note,
                     date = date
                 )
@@ -85,14 +120,15 @@ object CsvImporter {
     private fun parseType(text: String): TransactionType? = when (text.lowercase()) {
         "income" -> TransactionType.INCOME
         "expense" -> TransactionType.EXPENSE
+        "transfer" -> TransactionType.TRANSFER
         else -> null
     }
 
-    private fun parseCategory(text: String): Category {
-        return Category.entries.firstOrNull {
+    private fun parseCategory(text: String, allCategories: List<CategoryItem>): CategoryItem {
+        return allCategories.firstOrNull {
             it.displayName.equals(text, ignoreCase = true) ||
-                it.name.equals(text, ignoreCase = true)
-        } ?: Category.OTHER
+                it.key.equals(text, ignoreCase = true)
+        } ?: CategoryItem.BUILT_IN.first { it.key == Category.OTHER.name }
     }
 
     private fun unescapeFormulaPrefix(note: String): String {

@@ -1,11 +1,13 @@
 package com.personalfinance.tracker.data.local
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
 import com.personalfinance.tracker.domain.model.Category
 import com.personalfinance.tracker.domain.model.Transaction
 import com.personalfinance.tracker.domain.model.TransactionType
+import com.personalfinance.tracker.domain.model.Wallet
 import java.time.LocalDate
 
 @Entity(
@@ -19,7 +21,10 @@ data class TransactionEntity(
     val amountMinorUnits: Long,
     val category: String,
     val note: String,
-    val dateEpochDay: Long
+    val dateEpochDay: Long,
+    @ColumnInfo(defaultValue = "1")
+    val walletId: Long = Wallet.DEFAULT_WALLET_ID,
+    val toWalletId: Long? = null
 )
 
 fun TransactionEntity.toDomain(): Transaction = Transaction(
@@ -27,6 +32,9 @@ fun TransactionEntity.toDomain(): Transaction = Transaction(
     type = TransactionType.fromNameOrDefault(type),
     amountMinorUnits = amountMinorUnits,
     category = Category.fromNameOrDefault(category),
+    categoryKey = category,
+    walletId = walletId,
+    toWalletId = toWalletId,
     note = note,
     date = LocalDate.ofEpochDay(dateEpochDay)
 )
@@ -35,7 +43,9 @@ fun Transaction.toEntity(): TransactionEntity = TransactionEntity(
     id = id,
     type = type.name,
     amountMinorUnits = amountMinorUnits,
-    category = category.name,
+    category = categoryKey,
     note = note,
-    dateEpochDay = date.toEpochDay()
+    dateEpochDay = date.toEpochDay(),
+    walletId = walletId,
+    toWalletId = toWalletId
 )

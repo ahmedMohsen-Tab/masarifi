@@ -1,6 +1,9 @@
 package com.personalfinance.tracker.domain.util
 
+import com.personalfinance.tracker.domain.model.CategoryItem
 import com.personalfinance.tracker.domain.model.Transaction
+import com.personalfinance.tracker.domain.model.TransactionType
+import com.personalfinance.tracker.domain.model.Wallet
 import java.time.format.DateTimeFormatter
 
 object CsvExporter {
@@ -8,11 +11,16 @@ object CsvExporter {
     private val DATE_FORMATTER: DateTimeFormatter = DateTimeFormatter.ISO_LOCAL_DATE
     private val FORMULA_PREFIXES = setOf('=', '+', '-', '@', '\t', '\r')
 
-    fun buildCsv(transactions: List<Transaction>): String {
+    fun buildCsv(
+        transactions: List<Transaction>,
+        allCategories: List<CategoryItem> = CategoryItem.BUILT_IN,
+        wallets: List<Wallet> = emptyList()
+    ): String {
+        val walletMap = wallets.associateBy { it.id }
         val sb = StringBuilder()
         // Prepend UTF-8 BOM so Microsoft Excel displays Arabic and other Unicode notes cleanly.
         sb.append(UTF8_BOM)
-        sb.appendLine("Date,Type,Category,Amount (${MoneyFormatter.CURRENCY_CODE}),Note")
+        sb.appendLine("Date,Type,Category,Amount (${MoneyFormatter.CURRENCY_CODE}),Note,Wallet")
 
         val sorted = transactions.sortedWith(
             compareByDescending<Transaction> { it.date }.thenByDescending { it.id }
@@ -21,10 +29,21 @@ object CsvExporter {
         for (tx in sorted) {
             val date = tx.date.format(DATE_FORMATTER)
             val type = tx.type.label
-            val category = tx.category.displayName
+            val category = if (tx.type == TransactionType.TRANSFER) {
+                "Transfer"
+            } else {
+                CategoryItem.resolve(tx.categoryKey, allCategories).displayName
+            }
             val amount = MoneyFormatter.formatPlainDecimal(tx.amountMinorUnits)
             val note = escapeCsvField(tx.note)
-            sb.appendLine("$date,$type,$category,$amount,$note")
+            val fromWallet = walletMap[tx.walletId]?.name ?: "Cash"
+            val walletCol = if (tx.type == TransactionType.TRANSFER) {
+                val toWallet = walletMap[tx.toWalletId]?.name ?: "Wallet"
+                escapeCsvField("$fromWallet -> $toWallet")
+            } else {
+                escapeCsvField(fromWallet)
+            }
+            sb.appendLine("$date,$type,$category,$amount,$note,$walletCol")
         }
         return sb.toString()
     }

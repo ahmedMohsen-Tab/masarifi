@@ -3,11 +3,15 @@ package com.personalfinance.tracker.ui.viewmodel
 import androidx.compose.runtime.Immutable
 import com.personalfinance.tracker.domain.model.BudgetProgress
 import com.personalfinance.tracker.domain.model.BudgetStatus
-import com.personalfinance.tracker.domain.model.Category
+import com.personalfinance.tracker.domain.model.CategoryItem
 import com.personalfinance.tracker.domain.model.MonthComparison
 import com.personalfinance.tracker.domain.model.MonthlySummary
+import com.personalfinance.tracker.domain.model.MonthlyTrendPoint
+import com.personalfinance.tracker.domain.model.RecurringItem
 import com.personalfinance.tracker.domain.model.Transaction
 import com.personalfinance.tracker.domain.model.TransactionType
+import com.personalfinance.tracker.domain.model.Wallet
+import com.personalfinance.tracker.domain.model.WalletBalance
 import java.time.LocalDate
 import java.time.YearMonth
 
@@ -24,6 +28,13 @@ data class FinanceUiState(
     val today: LocalDate = LocalDate.now(),
     val allTimeNetBalanceMinor: Long = 0L,
     val monthComparison: MonthComparison? = null,
+    val wallets: List<Wallet> = emptyList(),
+    val walletBalances: List<WalletBalance> = emptyList(),
+    val allCategories: List<CategoryItem> = CategoryItem.BUILT_IN,
+    val customCategories: List<CategoryItem> = emptyList(),
+    val recurringItems: List<RecurringItem> = emptyList(),
+    val pendingRecurringItems: List<RecurringItem> = emptyList(),
+    val sixMonthTrend: List<MonthlyTrendPoint> = emptyList(),
     val monthlyTransactions: List<Transaction> = emptyList(),
     val recentTransactions: List<Transaction> = emptyList(),
     val groupedFilteredTransactions: List<DateTransactionGroup> = emptyList(),
@@ -40,5 +51,12 @@ data class FinanceUiState(
     val categoryBudgets: List<BudgetProgress> = emptyList(),
     val searchQuery: String = "",
     val typeFilter: TransactionType? = null,
-    val categoryFilter: Category? = null
-)
+    val categoryFilterKey: String? = null,
+    val walletFilterId: Long? = null
+) {
+    fun walletName(walletId: Long): String =
+        wallets.firstOrNull { it.id == walletId }?.name ?: "Cash"
+
+    fun resolveCategory(key: String): CategoryItem =
+        CategoryItem.resolve(key, allCategories)
+}

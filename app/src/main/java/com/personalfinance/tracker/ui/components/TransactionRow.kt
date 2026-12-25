@@ -22,6 +22,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.personalfinance.tracker.domain.model.CategoryItem
 import com.personalfinance.tracker.domain.model.Transaction
 import com.personalfinance.tracker.domain.model.TransactionType
 import com.personalfinance.tracker.domain.util.MoneyFormatter
@@ -36,18 +37,29 @@ private val SHORT_DATE_FORMATTER: DateTimeFormatter =
 @Composable
 fun TransactionRow(
     transaction: Transaction,
+    categoryItem: CategoryItem,
+    walletLabel: String,
     showDate: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     onDuplicate: (() -> Unit)? = null
 ) {
-    val categoryColor = transaction.category.composeColor()
-    val isIncome = transaction.type == TransactionType.INCOME
-    val amountColor = if (isIncome) IncomeGreen else ExpenseRed
-    val signedAmount = if (isIncome) {
-        MoneyFormatter.format(transaction.amountMinorUnits, showPlusSign = true)
+    val effectiveCategory = if (transaction.type == TransactionType.TRANSFER) {
+        CategoryItem.TRANSFER_CATEGORY
     } else {
-        MoneyFormatter.format(-transaction.amountMinorUnits)
+        categoryItem
+    }
+    val categoryColor = effectiveCategory.composeColor()
+
+    val amountColor = when (transaction.type) {
+        TransactionType.INCOME -> IncomeGreen
+        TransactionType.EXPENSE -> ExpenseRed
+        TransactionType.TRANSFER -> MaterialTheme.colorScheme.primary
+    }
+    val signedAmount = when (transaction.type) {
+        TransactionType.INCOME -> MoneyFormatter.format(transaction.amountMinorUnits, showPlusSign = true)
+        TransactionType.EXPENSE -> MoneyFormatter.format(-transaction.amountMinorUnits)
+        TransactionType.TRANSFER -> MoneyFormatter.format(transaction.amountMinorUnits)
     }
 
     Row(
@@ -65,8 +77,8 @@ fun TransactionRow(
             contentAlignment = Alignment.Center
         ) {
             Icon(
-                imageVector = transaction.category.icon(),
-                contentDescription = transaction.category.displayName,
+                imageVector = effectiveCategory.icon(),
+                contentDescription = effectiveCategory.displayName,
                 tint = categoryColor,
                 modifier = Modifier.size(22.dp)
             )
@@ -76,13 +88,20 @@ fun TransactionRow(
 
         Column(modifier = Modifier.weight(1f)) {
             Text(
-                text = transaction.category.displayName,
+                text = if (transaction.type == TransactionType.TRANSFER) {
+                    walletLabel
+                } else {
+                    effectiveCategory.displayName
+                },
                 style = MaterialTheme.typography.titleMedium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
             val subtitleParts = buildList {
                 if (transaction.note.isNotBlank()) add(transaction.note)
+                if (transaction.type != TransactionType.TRANSFER && walletLabel.isNotBlank()) {
+                    add(walletLabel)
+                }
                 if (showDate) add(transaction.date.format(SHORT_DATE_FORMATTER))
             }
             if (subtitleParts.isNotEmpty()) {

@@ -10,7 +10,7 @@ enum class BudgetStatus {
 data class BudgetProgress(
     val budgetKey: String,
     val label: String,
-    val category: Category?,
+    val category: CategoryItem?,
     val limitMinorUnits: Long,
     val spentMinorUnits: Long,
     val percentUsed: Int,

@@ -3,8 +3,11 @@ package com.personalfinance.tracker.domain
 import com.personalfinance.tracker.domain.model.BudgetProgress
 import com.personalfinance.tracker.domain.model.BudgetStatus
 import com.personalfinance.tracker.domain.model.Category
+import com.personalfinance.tracker.domain.model.CategoryItem
+import com.personalfinance.tracker.domain.model.CategoryScope
 import com.personalfinance.tracker.domain.model.Transaction
 import com.personalfinance.tracker.domain.model.TransactionType
+import com.personalfinance.tracker.domain.model.Wallet
 import com.personalfinance.tracker.domain.util.CsvExporter
 import com.personalfinance.tracker.domain.util.FinanceCalculator
 import org.junit.Assert.assertEquals
@@ -14,30 +17,74 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.time.LocalDate
+import java.time.YearMonth
 
 class FinanceCalculatorTest {
 
     @Test
-    fun calculateMonthlySummary_computesExactIncomeExpenseNetAndBreakdown() {
+    fun calculateMonthlySummary_computesExactIncomeExpenseNetAndCustomCategories_ignoringTransfers() {
         val today = LocalDate.of(2026, 12, 25)
+        val gym = CategoryItem("CUSTOM_GYM", "Gym", 0xFF00838F, CategoryScope.EXPENSE, isCustom = true)
+        val allCats = CategoryItem.BUILT_IN + gym
         val transactions = listOf(
-            Transaction(1L, TransactionType.INCOME, 1_500_000L, Category.SALARY, "Monthly salary", today),
-            Transaction(2L, TransactionType.EXPENSE, 300_050L, Category.FOOD, "Groceries", today),
-            Transaction(3L, TransactionType.EXPENSE, 100_025L, Category.FOOD, "Coffee", today),
-            Transaction(4L, TransactionType.EXPENSE, 100_025L, Category.TRANSPORT, "Metro", today)
+            Transaction(1L, TransactionType.INCOME, 1_500_000L, Category.SALARY, Category.SALARY.name, 1L, null, "Monthly salary", today),
+            Transaction(2L, TransactionType.EXPENSE, 300_050L, Category.FOOD, Category.FOOD.name, 1L, null, "Groceries", today),
+            Transaction(3L, TransactionType.EXPENSE, 100_025L, Category.FOOD, Category.FOOD.name, 1L, null, "Coffee", today),
+            Transaction(4L, TransactionType.EXPENSE, 100_025L, Category.OTHER, gym.key, 1L, null, "Monthly gym", today),
+            Transaction(5L, TransactionType.TRANSFER, 250_000L, Category.OTHER, CategoryItem.TRANSFER_CATEGORY.key, 1L, 2L, "ATM", today)
         )
 
-        val summary = FinanceCalculator.calculateMonthlySummary(transactions)
+        val summary = FinanceCalculator.calculateMonthlySummary(transactions, allCats)
 
         assertEquals(1_500_000L, summary.totalIncomeMinor)
         assertEquals(500_100L, summary.totalExpenseMinor)
         assertEquals(999_900L, summary.netBalanceMinor)
         assertEquals(2, summary.categoryBreakdowns.size)
-        assertEquals(Category.FOOD, summary.categoryBreakdowns[0].category)
+        assertEquals(Category.FOOD.name, summary.categoryBreakdowns[0].category.key)
         assertEquals(400_075L, summary.categoryBreakdowns[0].totalMinorUnits)
         assertEquals(80, summary.categoryBreakdowns[0].percentageOfExpenses)
-        assertEquals(Category.TRANSPORT, summary.categoryBreakdowns[1].category)
+        assertEquals("Gym", summary.categoryBreakdowns[1].category.displayName)
         assertEquals(20, summary.categoryBreakdowns[1].percentageOfExpenses)
+    }
+
+    @Test
+    fun calculateWalletBalances_tracksIncomeExpenseAndTransfersExactly() {
+        val wallets = listOf(
+            Wallet(1L, "Cash", Wallet.ICON_CASH),
+            Wallet(2L, "Bank Card", Wallet.ICON_CARD),
+            Wallet(3L, "E-Wallet", Wallet.ICON_EWALLET)
+        )
+        val today = LocalDate.of(2026, 12, 25)
+        val txs = listOf(
+            Transaction(1L, TransactionType.INCOME, 1_000_000L, Category.SALARY, Category.SALARY.name, 2L, null, "Salary", today),
+            Transaction(2L, TransactionType.TRANSFER, 300_000L, Category.OTHER, CategoryItem.TRANSFER_CATEGORY.key, 2L, 1L, "ATM", today),
+            Transaction(3L, TransactionType.TRANSFER, 150_000L, Category.OTHER, CategoryItem.TRANSFER_CATEGORY.key, 2L, 3L, "InstaPay", today),
+            Transaction(4L, TransactionType.EXPENSE, 50_000L, Category.FOOD, Category.FOOD.name, 1L, null, "Lunch", today)
+        )
+
+        val balances = FinanceCalculator.calculateWalletBalances(wallets, txs)
+        assertEquals(250_000L, balances[0].balanceMinorUnits) // Cash: +300k - 50k
+        assertEquals(550_000L, balances[1].balanceMinorUnits) // Bank: +1M - 300k - 150k
+        assertEquals(150_000L, balances[2].balanceMinorUnits) // E-Wallet: +150k
+        assertEquals(950_000L, balances.sumOf { it.balanceMinorUnits }) // Net total conserved
+    }
+
+    @Test
+    fun calculateSixMonthTrend_returnsSixOrderedMonthsExcludingTransfers() {
+        val endMonth = YearMonth.of(2026, 12)
+        val txs = listOf(
+            Transaction(1L, TransactionType.INCOME, 500_000L, Category.SALARY, Category.SALARY.name, 1L, null, "", LocalDate.of(2026, 7, 1)),
+            Transaction(2L, TransactionType.EXPENSE, 200_000L, Category.FOOD, Category.FOOD.name, 1L, null, "", LocalDate.of(2026, 12, 10)),
+            Transaction(3L, TransactionType.TRANSFER, 100_000L, Category.OTHER, CategoryItem.TRANSFER_CATEGORY.key, 1L, 2L, "", LocalDate.of(2026, 12, 11)),
+            Transaction(4L, TransactionType.EXPENSE, 999_999L, Category.FOOD, Category.FOOD.name, 1L, null, "", LocalDate.of(2026, 6, 15))
+        )
+
+        val points = FinanceCalculator.calculateSixMonthTrend(txs, endMonth)
+        assertEquals(6, points.size)
+        assertEquals(YearMonth.of(2026, 7), points.first().yearMonth)
+        assertEquals(500_000L, points.first().incomeMinor)
+        assertEquals(YearMonth.of(2026, 12), points.last().yearMonth)
+        assertEquals(200_000L, points.last().expenseMinor)
     }
 
     @Test
@@ -84,15 +131,16 @@ class FinanceCalculatorTest {
     @Test
     fun csvExporter_includesUtf8Bom_escapesQuotesAndFormulaPrefixes() {
         val today = LocalDate.of(2026, 12, 25)
+        val wallets = listOf(Wallet(1L, "Cash"), Wallet(2L, "Bank Card"))
         val txs = listOf(
-            Transaction(1L, TransactionType.EXPENSE, 12_550L, Category.FOOD, "كشري, \"التحرير\"", today),
-            Transaction(2L, TransactionType.EXPENSE, 5_000L, Category.OTHER, "=SUM(A1:A2)", today)
+            Transaction(1L, TransactionType.EXPENSE, 12_550L, Category.FOOD, Category.FOOD.name, 1L, null, "كشري, \"التحرير\"", today),
+            Transaction(2L, TransactionType.EXPENSE, 5_000L, Category.OTHER, Category.OTHER.name, 2L, null, "=SUM(A1:A2)", today)
         )
-        val csv = CsvExporter.buildCsv(txs)
+        val csv = CsvExporter.buildCsv(txs, CategoryItem.BUILT_IN, wallets)
         assertTrue(csv.startsWith(CsvExporter.UTF8_BOM))
-        assertTrue(csv.contains("Date,Type,Category,Amount (EGP),Note"))
-        assertTrue(csv.contains("2026-12-25,Expense,Food,125.50,\"كشري, \"\"التحرير\"\"\""))
-        assertTrue(csv.contains("2026-12-25,Expense,Other,50.00,'=SUM(A1:A2)"))
+        assertTrue(csv.contains("Date,Type,Category,Amount (EGP),Note,Wallet"))
+        assertTrue(csv.contains("2026-12-25,Expense,Food,125.50,\"كشري, \"\"التحرير\"\"\",Cash"))
+        assertTrue(csv.contains("2026-12-25,Expense,Other,50.00,'=SUM(A1:A2),Bank Card"))
     }
 
     @Test

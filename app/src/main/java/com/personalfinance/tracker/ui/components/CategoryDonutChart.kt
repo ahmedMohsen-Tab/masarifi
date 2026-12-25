@@ -31,7 +31,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.personalfinance.tracker.domain.model.Category
+import com.personalfinance.tracker.domain.model.CategoryItem
 import com.personalfinance.tracker.domain.model.CategorySpending
 import com.personalfinance.tracker.domain.util.MoneyFormatter
 
@@ -40,7 +40,7 @@ fun CategorySpendingBreakdown(
     breakdowns: List<CategorySpending>,
     totalExpenseMinor: Long,
     modifier: Modifier = Modifier,
-    onCategoryClick: ((Category) -> Unit)? = null
+    onCategoryClick: ((CategoryItem) -> Unit)? = null
 ) {
     if (breakdowns.isEmpty() || totalExpenseMinor <= 0L) {
         Text(

@@ -5,9 +5,12 @@ data class BackupSnapshot(
     val exportedAtIso: String,
     val currencyCode: String,
     val transactions: List<Transaction>,
-    val budgets: Map<String, Long>
+    val budgets: Map<String, Long>,
+    val wallets: List<Wallet> = emptyList(),
+    val customCategories: List<CategoryItem> = emptyList(),
+    val recurringItems: List<RecurringItem> = emptyList()
 ) {
     companion object {
-        const val CURRENT_SCHEMA_VERSION = 1
+        const val CURRENT_SCHEMA_VERSION = 2
     }
 }

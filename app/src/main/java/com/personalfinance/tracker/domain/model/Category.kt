@@ -25,11 +25,13 @@ enum class Category(
         fun forType(type: TransactionType): List<Category> = when (type) {
             TransactionType.EXPENSE -> expenseBudgetCategories
             TransactionType.INCOME -> incomeCategories
+            TransactionType.TRANSFER -> emptyList()
         }
 
         fun defaultForType(type: TransactionType): Category = when (type) {
             TransactionType.EXPENSE -> FOOD
             TransactionType.INCOME -> SALARY
+            TransactionType.TRANSFER -> OTHER
         }
     }
 }

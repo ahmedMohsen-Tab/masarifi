@@ -18,6 +18,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.DateRange
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material3.AssistChip
@@ -53,10 +54,14 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.personalfinance.tracker.domain.model.Category
+import com.personalfinance.tracker.domain.model.CategoryItem
+import com.personalfinance.tracker.domain.model.CategoryScope
 import com.personalfinance.tracker.domain.model.Transaction
 import com.personalfinance.tracker.domain.model.TransactionType
+import com.personalfinance.tracker.domain.model.Wallet
 import com.personalfinance.tracker.domain.util.MoneyFormatter
 import com.personalfinance.tracker.ui.components.AppIcons
+import com.personalfinance.tracker.ui.components.CustomCategoryDialog
 import com.personalfinance.tracker.ui.components.composeColor
 import com.personalfinance.tracker.ui.components.icon
 import java.time.Instant
@@ -74,12 +79,18 @@ private val QUICK_ADD_EGP_AMOUNTS: List<Long> = listOf(20L, 50L, 100L, 200L, 500
 @Composable
 fun AddEditTransactionScreen(
     transactionId: Long,
+    initialType: TransactionType,
+    allCategories: List<CategoryItem>,
+    wallets: List<Wallet>,
     loadTransaction: suspend (Long) -> Transaction?,
+    onCreateCustomCategory: (displayName: String, colorArgb: Long, scope: CategoryScope) -> String,
     onSave: (
         id: Long,
         type: TransactionType,
         amountMinorUnits: Long,
-        category: Category,
+        categoryKey: String,
+        walletId: Long,
+        toWalletId: Long?,
         note: String,
         date: LocalDate
     ) -> Unit,
@@ -88,31 +99,48 @@ fun AddEditTransactionScreen(
     onNavigateBack: () -> Unit
 ) {
     val isEditing = transactionId > 0L
+    val defaultWalletId = wallets.firstOrNull()?.id ?: Wallet.DEFAULT_WALLET_ID
+    val secondWalletId = wallets.getOrNull(1)?.id ?: defaultWalletId
+
     var existingTransaction by remember { mutableStateOf<Transaction?>(null) }
     var hasLoadedExisting by rememberSaveable(transactionId) { mutableStateOf(false) }
 
     var selectedTypeName by rememberSaveable(transactionId) {
-        mutableStateOf(TransactionType.EXPENSE.name)
+        mutableStateOf(initialType.name)
     }
     var amountText by rememberSaveable(transactionId) { mutableStateOf("") }
     var amountError by rememberSaveable(transactionId) { mutableStateOf<String?>(null) }
-    var selectedCategoryName by rememberSaveable(transactionId) {
-        mutableStateOf(Category.FOOD.name)
+    var walletError by rememberSaveable(transactionId) { mutableStateOf<String?>(null) }
+    var selectedCategoryKey by rememberSaveable(transactionId) {
+        mutableStateOf(
+            if (initialType == TransactionType.INCOME) Category.SALARY.name else Category.FOOD.name
+        )
+    }
+    var selectedWalletId by rememberSaveable(transactionId) {
+        mutableLongStateOf(defaultWalletId)
+    }
+    var selectedToWalletId by rememberSaveable(transactionId) {
+        mutableLongStateOf(secondWalletId)
     }
     var noteText by rememberSaveable(transactionId) { mutableStateOf("") }
     var selectedEpochDay by rememberSaveable(transactionId) {
         mutableLongStateOf(LocalDate.now().toEpochDay())
     }
     var showDatePicker by rememberSaveable(transactionId) { mutableStateOf(false) }
+    var showNewCategoryDialog by rememberSaveable(transactionId) { mutableStateOf(false) }
     var isSubmitting by remember { mutableStateOf(false) }
 
     val selectedType = TransactionType.fromNameOrDefault(selectedTypeName)
-    val selectedCategory = Category.fromNameOrDefault(selectedCategoryName)
     val selectedDate = LocalDate.ofEpochDay(selectedEpochDay)
 
-    val availableCategories = remember(selectedType, selectedCategory) {
-        val base = Category.forType(selectedType)
-        if (selectedCategory in base) base else base + selectedCategory
+    val availableCategories = remember(selectedType, selectedCategoryKey, allCategories) {
+        val base = allCategories.filter { it.matchesType(selectedType) }
+        if (base.any { it.key == selectedCategoryKey }) {
+            base
+        } else {
+            val resolved = CategoryItem.resolve(selectedCategoryKey, allCategories)
+            if (selectedType == TransactionType.TRANSFER) emptyList() else base + resolved
+        }
     }
 
     LaunchedEffect(transactionId) {
@@ -123,7 +151,9 @@ fun AddEditTransactionScreen(
                 if (!hasLoadedExisting) {
                     selectedTypeName = loaded.type.name
                     amountText = MoneyFormatter.formatPlainDecimal(loaded.amountMinorUnits)
-                    selectedCategoryName = loaded.category.name
+                    selectedCategoryKey = loaded.categoryKey
+                    selectedWalletId = loaded.walletId
+                    selectedToWalletId = loaded.toWalletId ?: secondWalletId
                     noteText = loaded.note
                     selectedEpochDay = loaded.date.toEpochDay()
                     hasLoadedExisting = true
@@ -200,18 +230,28 @@ fun AddEditTransactionScreen(
                 .padding(innerPadding)
                 .verticalScroll(rememberScrollState())
                 .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(18.dp)
+            verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            val types = listOf(TransactionType.EXPENSE, TransactionType.INCOME)
+            val types = if (wallets.size >= 2) {
+                listOf(TransactionType.EXPENSE, TransactionType.INCOME, TransactionType.TRANSFER)
+            } else {
+                listOf(TransactionType.EXPENSE, TransactionType.INCOME)
+            }
             SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
                 types.forEachIndexed { index, type ->
                     SegmentedButton(
                         selected = selectedType == type,
                         onClick = {
                             selectedTypeName = type.name
-                            val allowed = Category.forType(type)
-                            if (selectedCategory !in allowed) {
-                                selectedCategoryName = Category.defaultForType(type).name
+                            walletError = null
+                            if (type != TransactionType.TRANSFER) {
+                                val allowed = allCategories.filter { it.matchesType(type) }
+                                if (allowed.none { it.key == selectedCategoryKey }) {
+                                    selectedCategoryKey = allowed.firstOrNull()?.key
+                                        ?: Category.defaultForType(type).name
+                                }
+                            } else if (selectedToWalletId == selectedWalletId && wallets.size >= 2) {
+                                selectedToWalletId = wallets.first { it.id != selectedWalletId }.id
                             }
                         },
                         shape = SegmentedButtonDefaults.itemShape(
@@ -279,26 +319,112 @@ fun AddEditTransactionScreen(
                 }
             }
 
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
-                    text = "Category",
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold
-                )
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    availableCategories.forEach { category ->
-                        FilterChip(
-                            selected = selectedCategory == category,
-                            onClick = { selectedCategoryName = category.name },
-                            label = { Text(category.displayName) },
+            if (wallets.isNotEmpty()) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = if (selectedType == TransactionType.TRANSFER) "From Wallet" else "Wallet",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        wallets.forEach { wallet ->
+                            FilterChip(
+                                selected = selectedWalletId == wallet.id,
+                                onClick = {
+                                    selectedWalletId = wallet.id
+                                    walletError = null
+                                },
+                                label = { Text(wallet.name) },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = wallet.icon(),
+                                        contentDescription = null,
+                                        tint = wallet.composeColor(),
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (selectedType == TransactionType.TRANSFER && wallets.size >= 2) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = "To Wallet",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        wallets.forEach { wallet ->
+                            FilterChip(
+                                selected = selectedToWalletId == wallet.id,
+                                onClick = {
+                                    selectedToWalletId = wallet.id
+                                    walletError = null
+                                },
+                                label = { Text(wallet.name) },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = wallet.icon(),
+                                        contentDescription = null,
+                                        tint = wallet.composeColor(),
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            )
+                        }
+                    }
+                    walletError?.let { err ->
+                        Text(
+                            text = err,
+                            color = MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
+                }
+            }
+
+            if (selectedType != TransactionType.TRANSFER) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = "Category",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        availableCategories.forEach { category ->
+                            FilterChip(
+                                selected = selectedCategoryKey == category.key,
+                                onClick = { selectedCategoryKey = category.key },
+                                label = { Text(category.displayName) },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = category.icon(),
+                                        contentDescription = null,
+                                        tint = category.composeColor(),
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            )
+                        }
+                        AssistChip(
+                            onClick = { showNewCategoryDialog = true },
+                            label = { Text("New") },
                             leadingIcon = {
                                 Icon(
-                                    imageVector = category.icon(),
+                                    imageVector = Icons.Rounded.Add,
                                     contentDescription = null,
-                                    tint = category.composeColor(),
                                     modifier = Modifier.size(18.dp)
                                 )
                             }
@@ -343,7 +469,15 @@ fun AddEditTransactionScreen(
                 onValueChange = { if (it.length <= 120) noteText = it },
                 modifier = Modifier.fillMaxWidth(),
                 label = { Text("Note (optional)") },
-                placeholder = { Text("e.g., Groceries, Uber, Monthly rent") },
+                placeholder = {
+                    Text(
+                        if (selectedType == TransactionType.TRANSFER) {
+                            "e.g., ATM withdrawal, InstaPay top-up"
+                        } else {
+                            "e.g., Groceries, Uber, Monthly rent"
+                        }
+                    )
+                },
                 maxLines = 2
             )
 
@@ -356,25 +490,40 @@ fun AddEditTransactionScreen(
                     val minorUnits = MoneyFormatter.parseToMinorUnits(amountText)
                     if (minorUnits == null || minorUnits <= 0L) {
                         amountError = "Enter a valid amount greater than 0 (max 2 decimals)"
-                    } else {
-                        isSubmitting = true
-                        onSave(
-                            if (isEditing) transactionId else 0L,
-                            selectedType,
-                            minorUnits,
-                            selectedCategory,
-                            noteText,
-                            selectedDate
-                        )
-                        onNavigateBack()
+                        return@Button
                     }
+                    if (selectedType == TransactionType.TRANSFER && selectedToWalletId == selectedWalletId) {
+                        walletError = "Choose two different wallets for a transfer"
+                        return@Button
+                    }
+
+                    isSubmitting = true
+                    onSave(
+                        if (isEditing) transactionId else 0L,
+                        selectedType,
+                        minorUnits,
+                        if (selectedType == TransactionType.TRANSFER) {
+                            CategoryItem.TRANSFER_CATEGORY.key
+                        } else {
+                            selectedCategoryKey
+                        },
+                        selectedWalletId,
+                        if (selectedType == TransactionType.TRANSFER) selectedToWalletId else null,
+                        noteText,
+                        selectedDate
+                    )
+                    onNavigateBack()
                 },
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(52.dp)
             ) {
                 Text(
-                    text = if (isEditing) "Update Transaction" else "Save Transaction",
+                    text = when {
+                        isEditing -> "Update Transaction"
+                        selectedType == TransactionType.TRANSFER -> "Save Transfer"
+                        else -> "Save Transaction"
+                    },
                     style = MaterialTheme.typography.titleMedium
                 )
             }
@@ -410,5 +559,22 @@ fun AddEditTransactionScreen(
         ) {
             DatePicker(state = datePickerState)
         }
+    }
+
+    if (showNewCategoryDialog) {
+        CustomCategoryDialog(
+            initialCategory = null,
+            defaultScope = if (selectedType == TransactionType.INCOME) {
+                CategoryScope.INCOME
+            } else {
+                CategoryScope.EXPENSE
+            },
+            onDismiss = { showNewCategoryDialog = false },
+            onSave = { _, name, color, scope ->
+                val createdKey = onCreateCustomCategory(name, color, scope)
+                selectedCategoryKey = createdKey
+                showNewCategoryDialog = false
+            }
+        )
     }
 }

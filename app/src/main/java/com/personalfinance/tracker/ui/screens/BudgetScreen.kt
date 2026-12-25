@@ -1,5 +1,6 @@
 package com.personalfinance.tracker.ui.screens
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -9,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
@@ -16,10 +18,14 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -37,13 +43,21 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.personalfinance.tracker.domain.model.BudgetProgress
 import com.personalfinance.tracker.domain.model.BudgetStatus
+import com.personalfinance.tracker.domain.model.CategoryItem
+import com.personalfinance.tracker.domain.model.CategoryScope
+import com.personalfinance.tracker.domain.model.RecurringItem
 import com.personalfinance.tracker.domain.util.MoneyFormatter
+import com.personalfinance.tracker.ui.components.AppIcons
+import com.personalfinance.tracker.ui.components.CustomCategoryDialog
+import com.personalfinance.tracker.ui.components.RecurringItemDialog
 import com.personalfinance.tracker.ui.components.composeColor
 import com.personalfinance.tracker.ui.components.icon
 import com.personalfinance.tracker.ui.components.statusColor
+import com.personalfinance.tracker.ui.theme.IncomeGreen
 import com.personalfinance.tracker.ui.viewmodel.FinanceUiState
 
 @Composable
@@ -51,6 +65,11 @@ fun BudgetScreen(
     uiState: FinanceUiState,
     onSaveBudgetLimit: (String, Long) -> Unit,
     onClearBudgetLimit: (String) -> Unit,
+    onSaveCustomCategory: (existingKey: String?, displayName: String, colorArgb: Long, scope: CategoryScope) -> Unit,
+    onDeleteCustomCategory: (String) -> Unit,
+    onSaveRecurringItem: (RecurringItem) -> Unit,
+    onDeleteRecurringItem: (Long) -> Unit,
+    onLogRecurringItem: (RecurringItem) -> Unit,
     modifier: Modifier = Modifier,
     listState: LazyListState = rememberLazyListState()
 ) {
@@ -59,6 +78,18 @@ fun BudgetScreen(
         null -> null
         BudgetProgress.OVERALL_KEY -> uiState.overallBudget
         else -> uiState.categoryBudgets.firstOrNull { it.budgetKey == key }
+    }
+
+    var showNewCategoryDialog by rememberSaveable { mutableStateOf(false) }
+    var editingCategoryKey by rememberSaveable { mutableStateOf<String?>(null) }
+    val editingCustomCategory = editingCategoryKey?.let { key ->
+        uiState.customCategories.firstOrNull { it.key == key }
+    }
+
+    var showNewRecurringDialog by rememberSaveable { mutableStateOf(false) }
+    var editingRecurringId by rememberSaveable { mutableStateOf<Long?>(null) }
+    val editingRecurring = editingRecurringId?.let { id ->
+        uiState.recurringItems.firstOrNull { it.id == id }
     }
 
     LazyColumn(
@@ -76,17 +107,43 @@ fun BudgetScreen(
             BudgetCard(
                 progress = uiState.overallBudget,
                 isOverall = true,
-                onEditClick = { editingBudgetKey = uiState.overallBudget.budgetKey }
+                onEditClick = { editingBudgetKey = uiState.overallBudget.budgetKey },
+                onEditCustomCategory = null
             )
         }
 
         item {
-            Text(
-                text = "Category Limits (Optional)",
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.padding(top = 4.dp)
+            RecurringSectionCard(
+                uiState = uiState,
+                onAddClick = { showNewRecurringDialog = true },
+                onEditClick = { editingRecurringId = it.id },
+                onLogClick = onLogRecurringItem
             )
+        }
+
+        item {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = "Category Limits",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold
+                )
+                TextButton(onClick = { showNewCategoryDialog = true }) {
+                    Icon(
+                        imageVector = Icons.Rounded.Add,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(2.dp))
+                    Text("Custom Category")
+                }
+            }
         }
 
         items(
@@ -96,7 +153,12 @@ fun BudgetScreen(
             BudgetCard(
                 progress = item,
                 isOverall = false,
-                onEditClick = { editingBudgetKey = item.budgetKey }
+                onEditClick = { editingBudgetKey = item.budgetKey },
+                onEditCustomCategory = if (item.category?.isCustom == true) {
+                    { editingCategoryKey = item.category.key }
+                } else {
+                    null
+                }
             )
         }
     }
@@ -115,13 +177,181 @@ fun BudgetScreen(
             }
         )
     }
+
+    if (showNewCategoryDialog) {
+        CustomCategoryDialog(
+            initialCategory = null,
+            defaultScope = CategoryScope.EXPENSE,
+            onDismiss = { showNewCategoryDialog = false },
+            onSave = { key, name, color, scope ->
+                onSaveCustomCategory(key, name, color, scope)
+                showNewCategoryDialog = false
+            }
+        )
+    }
+
+    editingCustomCategory?.let { cat ->
+        CustomCategoryDialog(
+            initialCategory = cat,
+            defaultScope = cat.scope,
+            onDismiss = { editingCategoryKey = null },
+            onSave = { key, name, color, scope ->
+                onSaveCustomCategory(key, name, color, scope)
+                editingCategoryKey = null
+            },
+            onDelete = { key ->
+                onDeleteCustomCategory(key)
+                editingCategoryKey = null
+            }
+        )
+    }
+
+    if (showNewRecurringDialog) {
+        RecurringItemDialog(
+            initialItem = null,
+            allCategories = uiState.allCategories,
+            wallets = uiState.wallets,
+            onDismiss = { showNewRecurringDialog = false },
+            onSave = { item ->
+                onSaveRecurringItem(item)
+                showNewRecurringDialog = false
+            }
+        )
+    }
+
+    editingRecurring?.let { item ->
+        RecurringItemDialog(
+            initialItem = item,
+            allCategories = uiState.allCategories,
+            wallets = uiState.wallets,
+            onDismiss = { editingRecurringId = null },
+            onSave = { updated ->
+                onSaveRecurringItem(updated)
+                editingRecurringId = null
+            },
+            onDelete = { id ->
+                onDeleteRecurringItem(id)
+                editingRecurringId = null
+            }
+        )
+    }
+}
+
+@Composable
+private fun RecurringSectionCard(
+    uiState: FinanceUiState,
+    onAddClick: () -> Unit,
+    onEditClick: (RecurringItem) -> Unit,
+    onLogClick: (RecurringItem) -> Unit
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surface
+        ),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(
+                        imageVector = AppIcons.Repeat,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Text(
+                        text = "Recurring Bills & Salary",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+                TextButton(onClick = onAddClick) {
+                    Text("+ Add")
+                }
+            }
+
+            if (uiState.recurringItems.isEmpty()) {
+                Text(
+                    text = "Save fixed monthly items (Salary, Rent, Internet) and log them in 1 tap each month.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            } else {
+                uiState.recurringItems.forEachIndexed { index, item ->
+                    val logged = item.isLoggedFor(uiState.selectedMonth)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onEditClick(item) }
+                            .padding(vertical = 4.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = item.title,
+                                style = MaterialTheme.typography.bodyLarge,
+                                fontWeight = FontWeight.Medium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = "${item.type.label} • ${MoneyFormatter.format(item.amountMinorUnits)} • Day ${item.dayOfMonth} • ${uiState.walletName(item.walletId)}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(8.dp))
+                        if (logged) {
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = IncomeGreen.copy(alpha = 0.14f)
+                            ) {
+                                Text(
+                                    text = "Logged ✓",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = IncomeGreen,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                                )
+                            }
+                        } else {
+                            FilledTonalButton(
+                                onClick = { onLogClick(item) },
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
+                            ) {
+                                Text("Log")
+                            }
+                        }
+                    }
+                    if (index < uiState.recurringItems.lastIndex) {
+                        HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
+                    }
+                }
+            }
+        }
+    }
 }
 
 @Composable
 private fun BudgetCard(
     progress: BudgetProgress,
     isOverall: Boolean,
-    onEditClick: () -> Unit
+    onEditClick: () -> Unit,
+    onEditCustomCategory: (() -> Unit)?
 ) {
     val statusColor = progress.status.statusColor()
 
@@ -147,7 +377,10 @@ private fun BudgetCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    modifier = Modifier.weight(1f),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
                     progress.category?.let { cat ->
                         Icon(
                             imageVector = cat.icon(),
@@ -159,12 +392,21 @@ private fun BudgetCard(
                     Text(
                         text = progress.label,
                         style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
 
-                TextButton(onClick = onEditClick) {
-                    Text(if (progress.status == BudgetStatus.UNSET) "Set limit" else "Edit")
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (onEditCustomCategory != null) {
+                        TextButton(onClick = onEditCustomCategory) {
+                            Text("Rename")
+                        }
+                    }
+                    TextButton(onClick = onEditClick) {
+                        Text(if (progress.status == BudgetStatus.UNSET) "Set limit" else "Edit")
+                    }
                 }
             }
 

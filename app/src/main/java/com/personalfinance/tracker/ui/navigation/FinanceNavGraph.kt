@@ -63,12 +63,12 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.personalfinance.tracker.domain.model.BackupSnapshot
-import com.personalfinance.tracker.domain.model.Category
+import com.personalfinance.tracker.domain.model.CategoryItem
 import com.personalfinance.tracker.domain.model.Transaction
 import com.personalfinance.tracker.domain.model.TransactionType
+import com.personalfinance.tracker.domain.model.Wallet
 import com.personalfinance.tracker.domain.util.BackupJsonCodec
 import com.personalfinance.tracker.domain.util.MoneyFormatter
-import java.time.LocalDate
 import com.personalfinance.tracker.ui.components.AppIcons
 import com.personalfinance.tracker.ui.components.MonthSwitcherBar
 import com.personalfinance.tracker.ui.screens.AddEditTransactionScreen
@@ -79,6 +79,7 @@ import com.personalfinance.tracker.ui.viewmodel.FinanceViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.time.LocalDate
 
 private enum class HomeTab(
     val label: String,
@@ -87,12 +88,15 @@ private enum class HomeTab(
 ) {
     DASHBOARD("Dashboard", "Masarifi", AppIcons.Dashboard),
     HISTORY("History", "Transactions", AppIcons.Receipt),
-    BUDGET("Budget", "Monthly Budget", AppIcons.Wallet)
+    BUDGET("Budget", "Budget & Plans", AppIcons.Wallet)
 }
 
 private const val HOME_ROUTE = "home"
-private const val ADD_EDIT_ROUTE = "add_edit/{transactionId}"
-private fun addEditRoute(transactionId: Long): String = "add_edit/$transactionId"
+private const val ADD_EDIT_ROUTE = "add_edit/{transactionId}?type={initialType}"
+private fun addEditRoute(
+    transactionId: Long,
+    initialType: TransactionType = TransactionType.EXPENSE
+): String = "add_edit/$transactionId?type=${initialType.name}"
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -177,7 +181,7 @@ fun FinanceNavGraph(
                         stream.write(jsonText.toByteArray(Charsets.UTF_8))
                     } ?: error("Unable to open backup file")
                 }
-                "Backup saved (${snapshot.transactions.size} transactions, ${snapshot.budgets.size} budgets)"
+                "Backup saved (${snapshot.transactions.size} transactions, ${snapshot.wallets.size} wallets)"
             } catch (e: Exception) {
                 "Backup failed: ${e.localizedMessage ?: "unknown error"}"
             }
@@ -213,7 +217,7 @@ fun FinanceNavGraph(
             coroutineScope.launch {
                 snackbarHostState.currentSnackbarData?.dismiss()
                 val result = snackbarHostState.showSnackbar(
-                    message = "Deleted ${tx.category.displayName} transaction",
+                    message = "Deleted transaction",
                     actionLabel = "Undo",
                     duration = SnackbarDuration.Short
                 )
@@ -230,7 +234,7 @@ fun FinanceNavGraph(
                 val created = viewModel.duplicateTransactionForToday(tx)
                 snackbarHostState.currentSnackbarData?.dismiss()
                 val result = snackbarHostState.showSnackbar(
-                    message = "Duplicated ${created.category.displayName} (${MoneyFormatter.format(created.amountMinorUnits)}) for today",
+                    message = "Duplicated (${MoneyFormatter.format(created.amountMinorUnits)}) for today",
                     actionLabel = "Undo",
                     duration = SnackbarDuration.Short
                 )
@@ -251,7 +255,7 @@ fun FinanceNavGraph(
     }
 
     val openTransactionEditor: (Transaction) -> Unit = remember(navController) {
-        { tx -> navController.navigate(addEditRoute(tx.id)) }
+        { tx -> navController.navigate(addEditRoute(tx.id, tx.type)) }
     }
 
     val jumpToTab: (HomeTab) -> Unit = remember(pagerState, coroutineScope) {
@@ -265,11 +269,19 @@ fun FinanceNavGraph(
         }
     }
 
-    val openCategoryInHistory: (Category) -> Unit = remember(viewModel, jumpToTab) {
+    val openCategoryInHistory: (CategoryItem) -> Unit = remember(viewModel, jumpToTab) {
         { category ->
-            viewModel.updateSearchQuery("")
+            viewModel.clearFilters()
             viewModel.updateTypeFilter(TransactionType.EXPENSE)
-            viewModel.updateCategoryFilter(category)
+            viewModel.updateCategoryFilter(category.key)
+            jumpToTab(HomeTab.HISTORY)
+        }
+    }
+
+    val openWalletInHistory: (Wallet) -> Unit = remember(viewModel, jumpToTab) {
+        { wallet ->
+            viewModel.clearFilters()
+            viewModel.updateWalletFilter(wallet.id)
             jumpToTab(HomeTab.HISTORY)
         }
     }
@@ -372,6 +384,14 @@ fun FinanceNavGraph(
                             uiState = uiState,
                             onTransactionClick = openTransactionEditor,
                             onCategoryClick = openCategoryInHistory,
+                            onWalletClick = openWalletInHistory,
+                            onTransferClick = {
+                                navController.navigate(addEditRoute(0L, TransactionType.TRANSFER))
+                            },
+                            onSaveWallet = viewModel::saveWallet,
+                            onDeleteWallet = viewModel::deleteWallet,
+                            onLogRecurring = viewModel::logRecurringForSelectedMonth,
+                            onSelectMonth = viewModel::selectMonth,
                             onSeeAllTransactions = { jumpToTab(HomeTab.HISTORY) },
                             onOpenBudget = { jumpToTab(HomeTab.BUDGET) },
                             listState = dashboardListState
@@ -382,6 +402,7 @@ fun FinanceNavGraph(
                             onSearchQueryChange = viewModel::updateSearchQuery,
                             onTypeFilterChange = viewModel::updateTypeFilter,
                             onCategoryFilterChange = viewModel::updateCategoryFilter,
+                            onWalletFilterChange = viewModel::updateWalletFilter,
                             onClearFilters = viewModel::clearFilters,
                             onTransactionClick = openTransactionEditor,
                             onDeleteTransaction = handleDeleteWithUndo,
@@ -393,6 +414,13 @@ fun FinanceNavGraph(
                             uiState = uiState,
                             onSaveBudgetLimit = viewModel::saveBudgetLimit,
                             onClearBudgetLimit = viewModel::clearBudgetLimit,
+                            onSaveCustomCategory = { key, name, color, scope ->
+                                viewModel.saveCustomCategory(key, name, color, scope)
+                            },
+                            onDeleteCustomCategory = viewModel::deleteCustomCategory,
+                            onSaveRecurringItem = viewModel::saveRecurringItem,
+                            onDeleteRecurringItem = viewModel::deleteRecurringItem,
+                            onLogRecurringItem = viewModel::logRecurringForSelectedMonth,
                             listState = budgetListState
                         )
                     }
@@ -406,6 +434,10 @@ fun FinanceNavGraph(
                 navArgument("transactionId") {
                     type = NavType.LongType
                     defaultValue = 0L
+                },
+                navArgument("initialType") {
+                    type = NavType.StringType
+                    defaultValue = TransactionType.EXPENSE.name
                 }
             ),
             enterTransition = {
@@ -418,9 +450,17 @@ fun FinanceNavGraph(
             }
         ) { backStackEntry ->
             val txId = backStackEntry.arguments?.getLong("transactionId") ?: 0L
+            val initialTypeName = backStackEntry.arguments?.getString("initialType")
+                ?: TransactionType.EXPENSE.name
             AddEditTransactionScreen(
                 transactionId = txId,
+                initialType = TransactionType.fromNameOrDefault(initialTypeName),
+                allCategories = uiState.allCategories,
+                wallets = uiState.wallets,
                 loadTransaction = viewModel::getTransactionById,
+                onCreateCustomCategory = { name, color, scope ->
+                    viewModel.saveCustomCategory(null, name, color, scope)
+                },
                 onSave = viewModel::saveTransaction,
                 onDelete = handleDeleteWithUndo,
                 onDuplicate = handleDuplicateWithUndo,
@@ -517,7 +557,7 @@ fun FinanceNavGraph(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
-                        text = "Backup contains ${snapshot.transactions.size} transactions and ${snapshot.budgets.size} budgets. How would you like to restore it?"
+                        text = "Backup contains ${snapshot.transactions.size} transactions, ${snapshot.budgets.size} budgets, ${snapshot.wallets.size} wallets, and ${snapshot.recurringItems.size} recurring items. How would you like to restore it?"
                     )
                     Button(
                         onClick = {
@@ -525,7 +565,7 @@ fun FinanceNavGraph(
                             coroutineScope.launch {
                                 viewModel.restoreJsonBackup(snapshot, replaceExisting = false)
                                 snackbarHostState.showSnackbar(
-                                    "Merged ${snapshot.transactions.size} transactions and ${snapshot.budgets.size} budgets"
+                                    "Merged ${snapshot.transactions.size} transactions from backup"
                                 )
                             }
                         },

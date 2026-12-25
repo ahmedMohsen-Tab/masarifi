@@ -39,7 +39,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.personalfinance.tracker.domain.model.Category
 import com.personalfinance.tracker.domain.model.Transaction
 import com.personalfinance.tracker.domain.model.TransactionType
 import com.personalfinance.tracker.domain.util.MoneyFormatter
@@ -59,7 +58,8 @@ fun TransactionsScreen(
     uiState: FinanceUiState,
     onSearchQueryChange: (String) -> Unit,
     onTypeFilterChange: (TransactionType?) -> Unit,
-    onCategoryFilterChange: (Category?) -> Unit,
+    onCategoryFilterChange: (String?) -> Unit,
+    onWalletFilterChange: (Long?) -> Unit,
     onClearFilters: () -> Unit,
     onTransactionClick: (Transaction) -> Unit,
     onDeleteTransaction: (Transaction) -> Unit,
@@ -74,13 +74,13 @@ fun TransactionsScreen(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(start = 16.dp, end = 16.dp, top = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             OutlinedTextField(
                 value = uiState.searchQuery,
                 onValueChange = onSearchQueryChange,
                 modifier = Modifier.fillMaxWidth(),
-                placeholder = { Text("Search note or category...") },
+                placeholder = { Text("Search note, category, or wallet...") },
                 leadingIcon = {
                     Icon(
                         imageVector = Icons.Rounded.Search,
@@ -100,45 +100,64 @@ fun TransactionsScreen(
                 singleLine = true
             )
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                FilterChip(
-                    selected = uiState.typeFilter == null,
-                    onClick = { onTypeFilterChange(null) },
-                    label = { Text("All") }
-                )
-                FilterChip(
-                    selected = uiState.typeFilter == TransactionType.INCOME,
-                    onClick = { onTypeFilterChange(TransactionType.INCOME) },
-                    label = { Text("Income") }
-                )
-                FilterChip(
-                    selected = uiState.typeFilter == TransactionType.EXPENSE,
-                    onClick = { onTypeFilterChange(TransactionType.EXPENSE) },
-                    label = { Text("Expense") }
-                )
-            }
-
-            LazyRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 item {
                     FilterChip(
-                        selected = uiState.categoryFilter == null,
+                        selected = uiState.typeFilter == null,
+                        onClick = { onTypeFilterChange(null) },
+                        label = { Text("All") }
+                    )
+                }
+                items(TransactionType.entries) { type ->
+                    FilterChip(
+                        selected = uiState.typeFilter == type,
+                        onClick = {
+                            val next = if (uiState.typeFilter == type) null else type
+                            onTypeFilterChange(next)
+                        },
+                        label = { Text(type.label) }
+                    )
+                }
+            }
+
+            if (uiState.wallets.size > 1) {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    item {
+                        FilterChip(
+                            selected = uiState.walletFilterId == null,
+                            onClick = { onWalletFilterChange(null) },
+                            label = { Text("All Wallets") }
+                        )
+                    }
+                    items(uiState.wallets, key = { it.id }) { wallet ->
+                        FilterChip(
+                            selected = uiState.walletFilterId == wallet.id,
+                            onClick = {
+                                val next = if (uiState.walletFilterId == wallet.id) null else wallet.id
+                                onWalletFilterChange(next)
+                            },
+                            label = { Text(wallet.name) }
+                        )
+                    }
+                }
+            }
+
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                item {
+                    FilterChip(
+                        selected = uiState.categoryFilterKey == null,
                         onClick = { onCategoryFilterChange(null) },
                         label = { Text("All Categories") }
                     )
                 }
-                items(Category.entries) { category ->
+                items(uiState.allCategories, key = { it.key }) { cat ->
                     FilterChip(
-                        selected = uiState.categoryFilter == category,
+                        selected = uiState.categoryFilterKey == cat.key,
                         onClick = {
-                            val next = if (uiState.categoryFilter == category) null else category
+                            val next = if (uiState.categoryFilterKey == cat.key) null else cat.key
                             onCategoryFilterChange(next)
                         },
-                        label = { Text(category.displayName) }
+                        label = { Text(cat.displayName) }
                     )
                 }
             }
@@ -147,7 +166,8 @@ fun TransactionsScreen(
         if (grouped.isEmpty()) {
             val hasActiveFilters = uiState.searchQuery.isNotBlank() ||
                 uiState.typeFilter != null ||
-                uiState.categoryFilter != null
+                uiState.categoryFilterKey != null ||
+                uiState.walletFilterId != null
 
             Column(
                 modifier = Modifier
@@ -186,14 +206,14 @@ fun TransactionsScreen(
                 contentPadding = PaddingValues(
                     start = 16.dp,
                     end = 16.dp,
-                    top = 12.dp,
+                    top = 10.dp,
                     bottom = 96.dp
                 ),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 item(key = "swipe_hint") {
                     Text(
-                        text = "Tip: Swipe a row left to delete, or tap the copy icon to duplicate for today.",
+                        text = "Tip: Swipe a row left to delete, or tap copy to duplicate for today.",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(horizontal = 4.dp)
@@ -206,7 +226,7 @@ fun TransactionsScreen(
                 ) { group ->
                     DateGroupCard(
                         group = group,
-                        today = uiState.today,
+                        uiState = uiState,
                         onTransactionClick = onTransactionClick,
                         onDeleteTransaction = onDeleteTransaction,
                         onDuplicateTransaction = onDuplicateTransaction
@@ -221,7 +241,7 @@ fun TransactionsScreen(
 @Composable
 private fun DateGroupCard(
     group: DateTransactionGroup,
-    today: LocalDate,
+    uiState: FinanceUiState,
     onTransactionClick: (Transaction) -> Unit,
     onDeleteTransaction: (Transaction) -> Unit,
     onDuplicateTransaction: (Transaction) -> Unit
@@ -235,7 +255,7 @@ private fun DateGroupCard(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
-                text = formatGroupDate(group.date, today),
+                text = formatGroupDate(group.date, uiState.today),
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -256,6 +276,12 @@ private fun DateGroupCard(
         ) {
             Column {
                 group.transactions.forEachIndexed { index, tx ->
+                    val walletLabel = if (tx.type == TransactionType.TRANSFER) {
+                        "${uiState.walletName(tx.walletId)} → ${uiState.walletName(tx.toWalletId ?: tx.walletId)}"
+                    } else {
+                        uiState.walletName(tx.walletId)
+                    }
+
                     key(tx.id) {
                         val dismissState = rememberSwipeToDismissBoxState(
                             confirmValueChange = { value ->
@@ -291,6 +317,8 @@ private fun DateGroupCard(
                             Box(modifier = Modifier.background(MaterialTheme.colorScheme.surface)) {
                                 TransactionRow(
                                     transaction = tx,
+                                    categoryItem = uiState.resolveCategory(tx.categoryKey),
+                                    walletLabel = walletLabel,
                                     showDate = false,
                                     onClick = { onTransactionClick(tx) },
                                     onDuplicate = { onDuplicateTransaction(tx) }

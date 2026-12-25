@@ -8,15 +8,19 @@ import com.personalfinance.tracker.domain.model.BackupSnapshot
 import com.personalfinance.tracker.domain.model.BudgetProgress
 import com.personalfinance.tracker.domain.model.BudgetStatus
 import com.personalfinance.tracker.domain.model.Category
+import com.personalfinance.tracker.domain.model.CategoryItem
+import com.personalfinance.tracker.domain.model.CategoryScope
+import com.personalfinance.tracker.domain.model.MonthlySummary
+import com.personalfinance.tracker.domain.model.RecurringItem
 import com.personalfinance.tracker.domain.model.Transaction
 import com.personalfinance.tracker.domain.model.TransactionType
+import com.personalfinance.tracker.domain.model.Wallet
 import com.personalfinance.tracker.domain.util.BackupJsonCodec
 import com.personalfinance.tracker.domain.util.CsvExporter
 import com.personalfinance.tracker.domain.util.CsvImportResult
 import com.personalfinance.tracker.domain.util.CsvImporter
 import com.personalfinance.tracker.domain.util.FinanceCalculator
 import com.personalfinance.tracker.domain.util.MoneyFormatter
-import java.time.Instant
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -30,20 +34,24 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import java.time.Instant
 import java.time.LocalDate
 import java.time.YearMonth
+import java.util.UUID
 
 private data class FilterState(
     val searchQuery: String = "",
     val typeFilter: TransactionType? = null,
-    val categoryFilter: Category? = null
+    val categoryFilterKey: String? = null,
+    val walletFilterId: Long? = null
 )
 
-private data class MonthlyInputBundle(
+private data class CoreDataBundle(
     val month: YearMonth,
-    val transactions: List<Transaction>,
-    val previousMonthExpenseMinor: Long,
-    val allTimeNetBalanceMinor: Long
+    val allTransactions: List<Transaction>,
+    val wallets: List<Wallet>,
+    val customCategories: List<CategoryItem>,
+    val recurringItems: List<RecurringItem>
 )
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -57,36 +65,56 @@ class FinanceViewModel(
     private val _alerts = MutableSharedFlow<String>(extraBufferCapacity = 4)
     val alerts: SharedFlow<String> = _alerts.asSharedFlow()
 
-    private val monthlyTransactionsFlow = selectedMonthFlow.flatMapLatest { month ->
-        repository.observeTransactionsForMonth(month)
-    }
-
-    private val previousMonthExpenseFlow = selectedMonthFlow.flatMapLatest { month ->
-        repository.observeExpenseTotalForMonth(month.minusMonths(1))
-    }
-
-    private val monthlyInputFlow = combine(
+    private val coreDataFlow = combine(
         selectedMonthFlow,
-        monthlyTransactionsFlow,
-        previousMonthExpenseFlow,
-        repository.observeAllTimeNetBalance()
-    ) { month, transactions, prevExpense, allTimeBalance ->
-        MonthlyInputBundle(
+        repository.observeAllTransactions(),
+        repository.observeWallets(),
+        repository.observeCustomCategories(),
+        repository.observeRecurringItems()
+    ) { month, allTxs, wallets, customCats, recurring ->
+        CoreDataBundle(
             month = month,
-            transactions = transactions,
-            previousMonthExpenseMinor = prevExpense,
-            allTimeNetBalanceMinor = allTimeBalance
+            allTransactions = allTxs,
+            wallets = wallets,
+            customCategories = customCats,
+            recurringItems = recurring
         )
     }
 
     val uiState: StateFlow<FinanceUiState> = combine(
-        monthlyInputFlow,
+        coreDataFlow,
         repository.observeBudgets(),
+        repository.observeAllTimeNetBalance(),
         filterStateFlow
-    ) { bundle, budgetsMap, filters ->
-        val summary = FinanceCalculator.calculateMonthlySummary(bundle.transactions)
-        val expenseByCategory = summary.categoryBreakdowns
-            .associate { it.category to it.totalMinorUnits }
+    ) { core, budgetsMap, allTimeBalance, filters ->
+        val month = core.month
+        val allCategories = CategoryItem.BUILT_IN + core.customCategories
+        val walletNameById = core.wallets.associate { it.id to it.name }
+
+        val monthStart = month.atDay(1)
+        val monthEnd = month.atEndOfMonth()
+        val prevMonth = month.minusMonths(1)
+        val prevStart = prevMonth.atDay(1)
+        val prevEnd = prevMonth.atEndOfMonth()
+
+        val monthlyTransactions = ArrayList<Transaction>()
+        var prevMonthExpense = 0L
+
+        for (tx in core.allTransactions) {
+            if (!tx.date.isBefore(monthStart) && !tx.date.isAfter(monthEnd)) {
+                monthlyTransactions.add(tx)
+            } else if (
+                tx.type == TransactionType.EXPENSE &&
+                !tx.date.isBefore(prevStart) &&
+                !tx.date.isAfter(prevEnd)
+            ) {
+                prevMonthExpense += tx.amountMinorUnits
+            }
+        }
+
+        val summary = FinanceCalculator.calculateMonthlySummary(monthlyTransactions, allCategories)
+        val expenseByCategoryKey = summary.categoryBreakdowns
+            .associate { it.category.key to it.totalMinorUnits }
 
         val overallLimit = budgetsMap[BudgetProgress.OVERALL_KEY] ?: 0L
         val overallBudget = FinanceCalculator.calculateBudgetProgress(
@@ -97,38 +125,62 @@ class FinanceViewModel(
             limitMinorUnits = overallLimit
         )
 
-        val categoryBudgets = Category.expenseBudgetCategories.map { category ->
-            val limit = budgetsMap[category.name] ?: 0L
-            val spent = expenseByCategory[category] ?: 0L
+        val expenseCategories = allCategories.filter { it.matchesType(TransactionType.EXPENSE) }
+        val categoryBudgets = expenseCategories.map { cat ->
+            val limit = budgetsMap[cat.key] ?: 0L
+            val spent = expenseByCategoryKey[cat.key] ?: 0L
             FinanceCalculator.calculateBudgetProgress(
-                budgetKey = category.name,
-                label = category.displayName,
-                category = category,
+                budgetKey = cat.key,
+                label = cat.displayName,
+                category = cat,
                 spentMinorUnits = spent,
                 limitMinorUnits = limit
             )
         }
 
-        val monthComparison = FinanceCalculator.calculateMonthComparison(
-            currentExpenseMinor = summary.totalExpenseMinor,
-            previousExpenseMinor = bundle.previousMonthExpenseMinor
+        val walletBalances = FinanceCalculator.calculateWalletBalances(
+            wallets = core.wallets,
+            allTransactions = core.allTransactions
         )
 
+        val sixMonthTrend = FinanceCalculator.calculateSixMonthTrend(
+            transactions = core.allTransactions,
+            endMonth = month
+        )
+
+        val monthComparison = FinanceCalculator.calculateMonthComparison(
+            currentExpenseMinor = summary.totalExpenseMinor,
+            previousExpenseMinor = prevMonthExpense
+        )
+
+        val pendingRecurring = core.recurringItems.filter { !it.isLoggedFor(month) }
+
         val query = filters.searchQuery.trim().lowercase()
-        val filtered = bundle.transactions.filter { tx ->
+        val filtered = monthlyTransactions.filter { tx ->
             val matchesType = filters.typeFilter == null || tx.type == filters.typeFilter
-            val matchesCategory = filters.categoryFilter == null || tx.category == filters.categoryFilter
+            val matchesCategory = filters.categoryFilterKey == null ||
+                tx.categoryKey == filters.categoryFilterKey
+            val matchesWallet = filters.walletFilterId == null ||
+                tx.walletId == filters.walletFilterId ||
+                tx.toWalletId == filters.walletFilterId
+            val catDisplay = CategoryItem.resolve(tx.categoryKey, allCategories).displayName
+            val walletDisplay = walletNameById[tx.walletId].orEmpty()
             val matchesQuery = query.isEmpty() ||
                 tx.note.lowercase().contains(query) ||
-                tx.category.displayName.lowercase().contains(query)
-            matchesType && matchesCategory && matchesQuery
+                catDisplay.lowercase().contains(query) ||
+                walletDisplay.lowercase().contains(query)
+            matchesType && matchesCategory && matchesWallet && matchesQuery
         }
 
         val grouped = filtered
             .groupBy { it.date }
             .map { (date, dayTxs) ->
                 val dailyNet = dayTxs.sumOf { tx ->
-                    if (tx.type == TransactionType.INCOME) tx.amountMinorUnits else -tx.amountMinorUnits
+                    when (tx.type) {
+                        TransactionType.INCOME -> tx.amountMinorUnits
+                        TransactionType.EXPENSE -> -tx.amountMinorUnits
+                        TransactionType.TRANSFER -> 0L
+                    }
                 }
                 DateTransactionGroup(
                     date = date,
@@ -138,19 +190,27 @@ class FinanceViewModel(
             }
 
         FinanceUiState(
-            selectedMonth = bundle.month,
+            selectedMonth = month,
             today = LocalDate.now(),
-            allTimeNetBalanceMinor = bundle.allTimeNetBalanceMinor,
+            allTimeNetBalanceMinor = allTimeBalance,
             monthComparison = monthComparison,
-            monthlyTransactions = bundle.transactions,
-            recentTransactions = bundle.transactions.take(5),
+            wallets = core.wallets,
+            walletBalances = walletBalances,
+            allCategories = allCategories,
+            customCategories = core.customCategories,
+            recurringItems = core.recurringItems,
+            pendingRecurringItems = pendingRecurring,
+            sixMonthTrend = sixMonthTrend,
+            monthlyTransactions = monthlyTransactions,
+            recentTransactions = monthlyTransactions.take(5),
             groupedFilteredTransactions = grouped,
             summary = summary,
             overallBudget = overallBudget,
             categoryBudgets = categoryBudgets,
             searchQuery = filters.searchQuery,
             typeFilter = filters.typeFilter,
-            categoryFilter = filters.categoryFilter
+            categoryFilterKey = filters.categoryFilterKey,
+            walletFilterId = filters.walletFilterId
         )
     }
         .flowOn(Dispatchers.Default)
@@ -168,6 +228,10 @@ class FinanceViewModel(
         selectedMonthFlow.value = selectedMonthFlow.value.plusMonths(1)
     }
 
+    fun selectMonth(yearMonth: YearMonth) {
+        selectedMonthFlow.value = yearMonth
+    }
+
     fun resetToCurrentMonth() {
         selectedMonthFlow.value = YearMonth.now()
     }
@@ -180,8 +244,12 @@ class FinanceViewModel(
         filterStateFlow.value = filterStateFlow.value.copy(typeFilter = type)
     }
 
-    fun updateCategoryFilter(category: Category?) {
-        filterStateFlow.value = filterStateFlow.value.copy(categoryFilter = category)
+    fun updateCategoryFilter(categoryKey: String?) {
+        filterStateFlow.value = filterStateFlow.value.copy(categoryFilterKey = categoryKey)
+    }
+
+    fun updateWalletFilter(walletId: Long?) {
+        filterStateFlow.value = filterStateFlow.value.copy(walletFilterId = walletId)
     }
 
     fun clearFilters() {
@@ -196,18 +264,28 @@ class FinanceViewModel(
         id: Long,
         type: TransactionType,
         amountMinorUnits: Long,
-        category: Category,
+        categoryKey: String,
+        walletId: Long,
+        toWalletId: Long?,
         note: String,
         date: LocalDate
     ) {
         viewModelScope.launch {
             val targetMonth = YearMonth.from(date)
+            val allCats = CategoryItem.BUILT_IN + repository.getCustomCategoriesOnce()
             val beforeSummary = if (type == TransactionType.EXPENSE) {
                 FinanceCalculator.calculateMonthlySummary(
-                    repository.getTransactionsForMonthOnce(targetMonth)
+                    repository.getTransactionsForMonthOnce(targetMonth),
+                    allCats
                 )
             } else {
                 null
+            }
+
+            val resolvedCategoryKey = if (type == TransactionType.TRANSFER) {
+                CategoryItem.TRANSFER_CATEGORY.key
+            } else {
+                categoryKey
             }
 
             repository.saveTransaction(
@@ -215,7 +293,10 @@ class FinanceViewModel(
                     id = id,
                     type = type,
                     amountMinorUnits = amountMinorUnits,
-                    category = category,
+                    category = Category.fromNameOrDefault(resolvedCategoryKey),
+                    categoryKey = resolvedCategoryKey,
+                    walletId = walletId,
+                    toWalletId = if (type == TransactionType.TRANSFER) toWalletId else null,
                     note = note.trim(),
                     date = date
                 )
@@ -224,7 +305,8 @@ class FinanceViewModel(
             if (type == TransactionType.EXPENSE && beforeSummary != null) {
                 emitBudgetWarningIfTriggered(
                     month = targetMonth,
-                    category = category,
+                    categoryKey = resolvedCategoryKey,
+                    allCategories = allCats,
                     beforeSummary = beforeSummary
                 )
             }
@@ -234,9 +316,11 @@ class FinanceViewModel(
     suspend fun duplicateTransactionForToday(source: Transaction): Transaction {
         val today = LocalDate.now()
         val targetMonth = YearMonth.from(today)
+        val allCats = CategoryItem.BUILT_IN + repository.getCustomCategoriesOnce()
         val beforeSummary = if (source.type == TransactionType.EXPENSE) {
             FinanceCalculator.calculateMonthlySummary(
-                repository.getTransactionsForMonthOnce(targetMonth)
+                repository.getTransactionsForMonthOnce(targetMonth),
+                allCats
             )
         } else {
             null
@@ -248,7 +332,8 @@ class FinanceViewModel(
         if (source.type == TransactionType.EXPENSE && beforeSummary != null) {
             emitBudgetWarningIfTriggered(
                 month = targetMonth,
-                category = source.category,
+                categoryKey = source.categoryKey,
+                allCategories = allCats,
                 beforeSummary = beforeSummary
             )
         }
@@ -258,14 +343,16 @@ class FinanceViewModel(
 
     private suspend fun emitBudgetWarningIfTriggered(
         month: YearMonth,
-        category: Category,
-        beforeSummary: com.personalfinance.tracker.domain.model.MonthlySummary
+        categoryKey: String,
+        allCategories: List<CategoryItem>,
+        beforeSummary: MonthlySummary
     ) {
         val budgets = repository.getBudgetsOnce()
         if (budgets.isEmpty()) return
 
         val afterSummary = FinanceCalculator.calculateMonthlySummary(
-            repository.getTransactionsForMonthOnce(month)
+            repository.getTransactionsForMonthOnce(month),
+            allCategories
         )
 
         val overallLimit = budgets[BudgetProgress.OVERALL_KEY] ?: 0L
@@ -297,30 +384,31 @@ class FinanceViewModel(
             }
         }
 
-        val catLimit = budgets[category.name] ?: 0L
+        val catLimit = budgets[categoryKey] ?: 0L
         if (catLimit > 0L) {
+            val catItem = CategoryItem.resolve(categoryKey, allCategories)
             val beforeCatSpent = beforeSummary.categoryBreakdowns
-                .firstOrNull { it.category == category }?.totalMinorUnits ?: 0L
+                .firstOrNull { it.category.key == categoryKey }?.totalMinorUnits ?: 0L
             val afterCatSpent = afterSummary.categoryBreakdowns
-                .firstOrNull { it.category == category }?.totalMinorUnits ?: 0L
+                .firstOrNull { it.category.key == categoryKey }?.totalMinorUnits ?: 0L
 
             if (afterCatSpent > beforeCatSpent) {
                 val afterCat = FinanceCalculator.calculateBudgetProgress(
-                    budgetKey = category.name,
-                    label = category.displayName,
-                    category = category,
+                    budgetKey = categoryKey,
+                    label = catItem.displayName,
+                    category = catItem,
                     spentMinorUnits = afterCatSpent,
                     limitMinorUnits = catLimit
                 )
                 when (afterCat.status) {
                     BudgetStatus.EXCEEDED -> {
                         _alerts.tryEmit(
-                            "Over ${category.displayName} budget (${afterCat.percentUsed}% used)"
+                            "Over ${catItem.displayName} budget (${afterCat.percentUsed}% used)"
                         )
                     }
                     BudgetStatus.WARNING -> {
                         _alerts.tryEmit(
-                            "Warning: ${category.displayName} budget reached ${afterCat.percentUsed}%"
+                            "Warning: ${catItem.displayName} budget reached ${afterCat.percentUsed}%"
                         )
                     }
                     else -> Unit
@@ -353,13 +441,104 @@ class FinanceViewModel(
         }
     }
 
+    fun saveWallet(id: Long, name: String, iconKey: String, colorArgb: Long) {
+        val trimmed = name.trim()
+        if (trimmed.isEmpty()) return
+        viewModelScope.launch {
+            repository.saveWallet(
+                Wallet(
+                    id = id,
+                    name = trimmed,
+                    iconKey = iconKey,
+                    colorArgb = colorArgb
+                )
+            )
+        }
+    }
+
+    fun deleteWallet(id: Long) {
+        viewModelScope.launch {
+            repository.deleteWallet(id)
+        }
+    }
+
+    fun saveCustomCategory(
+        existingKey: String?,
+        displayName: String,
+        colorArgb: Long,
+        scope: CategoryScope
+    ): String {
+        val key = existingKey ?: "CUSTOM_${UUID.randomUUID().toString().take(8).uppercase()}"
+        val trimmed = displayName.trim()
+        if (trimmed.isEmpty()) return key
+        viewModelScope.launch {
+            repository.saveCustomCategory(
+                CategoryItem(
+                    key = key,
+                    displayName = trimmed,
+                    colorArgb = colorArgb,
+                    scope = scope,
+                    isCustom = true
+                )
+            )
+        }
+        return key
+    }
+
+    fun deleteCustomCategory(categoryKey: String) {
+        viewModelScope.launch {
+            repository.deleteCustomCategory(categoryKey)
+        }
+    }
+
+    fun saveRecurringItem(item: RecurringItem) {
+        viewModelScope.launch {
+            repository.saveRecurringItem(item)
+        }
+    }
+
+    fun deleteRecurringItem(id: Long) {
+        viewModelScope.launch {
+            repository.deleteRecurringItem(id)
+        }
+    }
+
+    fun logRecurringForSelectedMonth(item: RecurringItem) {
+        viewModelScope.launch {
+            val month = selectedMonthFlow.value
+            val allCats = CategoryItem.BUILT_IN + repository.getCustomCategoriesOnce()
+            val beforeSummary = if (item.type == TransactionType.EXPENSE) {
+                FinanceCalculator.calculateMonthlySummary(
+                    repository.getTransactionsForMonthOnce(month),
+                    allCats
+                )
+            } else {
+                null
+            }
+
+            repository.logRecurringForMonth(item, month)
+            _alerts.tryEmit("Logged \"${item.title}\" (${MoneyFormatter.format(item.amountMinorUnits)})")
+
+            if (item.type == TransactionType.EXPENSE && beforeSummary != null) {
+                emitBudgetWarningIfTriggered(
+                    month = month,
+                    categoryKey = item.categoryKey,
+                    allCategories = allCats,
+                    beforeSummary = beforeSummary
+                )
+            }
+        }
+    }
+
     suspend fun buildCsvExport(allTime: Boolean): String {
         val transactions = if (allTime) {
             repository.getAllTransactionsOnce()
         } else {
             repository.getTransactionsForMonthOnce(selectedMonthFlow.value)
         }
-        return CsvExporter.buildCsv(transactions)
+        val allCats = CategoryItem.BUILT_IN + repository.getCustomCategoriesOnce()
+        val wallets = repository.getWalletsOnce()
+        return CsvExporter.buildCsv(transactions, allCats, wallets)
     }
 
     suspend fun buildJsonBackup(): Pair<String, BackupSnapshot> {
@@ -367,7 +546,10 @@ class FinanceViewModel(
             exportedAtIso = Instant.now().toString(),
             currencyCode = MoneyFormatter.CURRENCY_CODE,
             transactions = repository.getAllTransactionsOnce(),
-            budgets = repository.getBudgetsOnce()
+            budgets = repository.getBudgetsOnce(),
+            wallets = repository.getWalletsOnce(),
+            customCategories = repository.getCustomCategoriesOnce(),
+            recurringItems = repository.getRecurringItemsOnce()
         )
         return Pair(BackupJsonCodec.encode(snapshot), snapshot)
     }
@@ -377,7 +559,9 @@ class FinanceViewModel(
     }
 
     suspend fun importCsvTransactions(rawCsv: String): CsvImportResult {
-        val result = CsvImporter.parseCsv(rawCsv)
+        val allCats = CategoryItem.BUILT_IN + repository.getCustomCategoriesOnce()
+        val wallets = repository.getWalletsOnce()
+        val result = CsvImporter.parseCsv(rawCsv, allCats, wallets)
         if (result.transactions.isNotEmpty()) {
             repository.importTransactions(result.transactions)
         }

@@ -4,11 +4,19 @@ import androidx.room.withTransaction
 import com.personalfinance.tracker.data.local.AppDatabase
 import com.personalfinance.tracker.data.local.BudgetDao
 import com.personalfinance.tracker.data.local.BudgetEntity
+import com.personalfinance.tracker.data.local.CustomCategoryDao
+import com.personalfinance.tracker.data.local.RecurringItemDao
 import com.personalfinance.tracker.data.local.TransactionDao
+import com.personalfinance.tracker.data.local.WalletDao
+import com.personalfinance.tracker.data.local.toCustomEntity
 import com.personalfinance.tracker.data.local.toDomain
 import com.personalfinance.tracker.data.local.toEntity
 import com.personalfinance.tracker.domain.model.BackupSnapshot
+import com.personalfinance.tracker.domain.model.Category
+import com.personalfinance.tracker.domain.model.CategoryItem
+import com.personalfinance.tracker.domain.model.RecurringItem
 import com.personalfinance.tracker.domain.model.Transaction
+import com.personalfinance.tracker.domain.model.Wallet
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import java.time.YearMonth
@@ -16,7 +24,10 @@ import java.time.YearMonth
 class FinanceRepository(
     private val database: AppDatabase,
     private val transactionDao: TransactionDao,
-    private val budgetDao: BudgetDao
+    private val budgetDao: BudgetDao,
+    private val walletDao: WalletDao,
+    private val customCategoryDao: CustomCategoryDao,
+    private val recurringItemDao: RecurringItemDao
 ) {
     fun observeTransactionsForMonth(yearMonth: YearMonth): Flow<List<Transaction>> {
         val startDay = yearMonth.atDay(1).toEpochDay()
@@ -25,10 +36,33 @@ class FinanceRepository(
             .map { entities -> entities.map { it.toDomain() } }
     }
 
+    fun observeTransactionsForMonthRange(startMonth: YearMonth, endMonth: YearMonth): Flow<List<Transaction>> {
+        val startDay = startMonth.atDay(1).toEpochDay()
+        val endDay = endMonth.atEndOfMonth().toEpochDay()
+        return transactionDao.observeByDateRange(startDay, endDay)
+            .map { entities -> entities.map { it.toDomain() } }
+    }
+
+    fun observeAllTransactions(): Flow<List<Transaction>> {
+        return transactionDao.observeAll().map { list -> list.map { it.toDomain() } }
+    }
+
     fun observeBudgets(): Flow<Map<String, Long>> {
         return budgetDao.observeAll().map { entities ->
             entities.associate { it.budgetKey to it.limitMinorUnits }
         }
+    }
+
+    fun observeWallets(): Flow<List<Wallet>> {
+        return walletDao.observeAll().map { entities -> entities.map { it.toDomain() } }
+    }
+
+    fun observeCustomCategories(): Flow<List<CategoryItem>> {
+        return customCategoryDao.observeAll().map { entities -> entities.map { it.toDomain() } }
+    }
+
+    fun observeRecurringItems(): Flow<List<RecurringItem>> {
+        return recurringItemDao.observeAll().map { entities -> entities.map { it.toDomain() } }
     }
 
     fun observeAllTimeNetBalance(): Flow<Long> {
@@ -43,6 +77,18 @@ class FinanceRepository(
 
     suspend fun getBudgetsOnce(): Map<String, Long> {
         return budgetDao.getAllOnce().associate { it.budgetKey to it.limitMinorUnits }
+    }
+
+    suspend fun getWalletsOnce(): List<Wallet> {
+        return walletDao.getAllOnce().map { it.toDomain() }
+    }
+
+    suspend fun getCustomCategoriesOnce(): List<CategoryItem> {
+        return customCategoryDao.getAllOnce().map { it.toDomain() }
+    }
+
+    suspend fun getRecurringItemsOnce(): List<RecurringItem> {
+        return recurringItemDao.getAllOnce().map { it.toDomain() }
     }
 
     suspend fun getTransactionById(id: Long): Transaction? {
@@ -69,6 +115,57 @@ class FinanceRepository(
         budgetDao.deleteByKey(budgetKey)
     }
 
+    suspend fun saveWallet(wallet: Wallet): Long {
+        return walletDao.upsert(wallet.toEntity())
+    }
+
+    suspend fun deleteWallet(id: Long) {
+        if (id == Wallet.DEFAULT_WALLET_ID) return
+        walletDao.deleteById(id)
+    }
+
+    suspend fun saveCustomCategory(category: CategoryItem) {
+        customCategoryDao.upsert(category.toCustomEntity())
+    }
+
+    suspend fun deleteCustomCategory(categoryKey: String) {
+        database.withTransaction {
+            customCategoryDao.deleteByKey(categoryKey)
+            budgetDao.deleteByKey(categoryKey)
+        }
+    }
+
+    suspend fun saveRecurringItem(item: RecurringItem): Long {
+        return recurringItemDao.upsert(item.toEntity())
+    }
+
+    suspend fun deleteRecurringItem(id: Long) {
+        recurringItemDao.deleteById(id)
+    }
+
+    suspend fun logRecurringForMonth(item: RecurringItem, yearMonth: YearMonth): Transaction {
+        val clampedDay = item.dayOfMonth.coerceIn(1, yearMonth.lengthOfMonth())
+        val txDate = yearMonth.atDay(clampedDay)
+        val noteText = item.note.ifBlank { item.title }
+        val newTx = Transaction(
+            id = 0L,
+            type = item.type,
+            amountMinorUnits = item.amountMinorUnits,
+            category = Category.fromNameOrDefault(item.categoryKey),
+            categoryKey = item.categoryKey,
+            walletId = item.walletId,
+            toWalletId = null,
+            note = noteText,
+            date = txDate
+        )
+        var savedId = 0L
+        database.withTransaction {
+            savedId = transactionDao.upsert(newTx.toEntity())
+            recurringItemDao.markLoggedForMonth(item.id, yearMonth.toString())
+        }
+        return newTx.copy(id = savedId)
+    }
+
     suspend fun getTransactionsForMonthOnce(yearMonth: YearMonth): List<Transaction> {
         val startDay = yearMonth.atDay(1).toEpochDay()
         val endDay = yearMonth.atEndOfMonth().toEpochDay()
@@ -91,6 +188,20 @@ class FinanceRepository(
             if (replaceExisting) {
                 transactionDao.deleteAll()
                 budgetDao.deleteAll()
+                customCategoryDao.deleteAll()
+                recurringItemDao.deleteAll()
+                if (snapshot.wallets.isNotEmpty()) {
+                    walletDao.deleteAll()
+                }
+            }
+            if (snapshot.wallets.isNotEmpty()) {
+                walletDao.upsertAll(snapshot.wallets.map { it.toEntity() })
+            }
+            if (snapshot.customCategories.isNotEmpty()) {
+                customCategoryDao.upsertAll(snapshot.customCategories.map { it.toCustomEntity() })
+            }
+            if (snapshot.recurringItems.isNotEmpty()) {
+                recurringItemDao.insertAll(snapshot.recurringItems.map { it.copy(id = 0L).toEntity() })
             }
             if (snapshot.transactions.isNotEmpty()) {
                 transactionDao.insertAll(snapshot.transactions.map { it.copy(id = 0L).toEntity() })
