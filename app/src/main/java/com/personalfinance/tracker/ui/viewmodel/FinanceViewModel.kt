@@ -13,10 +13,12 @@ import com.personalfinance.tracker.domain.model.CategoryItem
 import com.personalfinance.tracker.domain.model.CategoryScope
 import com.personalfinance.tracker.domain.model.DebtDirection
 import com.personalfinance.tracker.domain.model.DebtRecord
+import com.personalfinance.tracker.domain.model.FavoriteTemplate
 import com.personalfinance.tracker.domain.model.InsightRange
 import com.personalfinance.tracker.domain.model.MonthComparison
 import com.personalfinance.tracker.domain.model.MonthlySummary
 import com.personalfinance.tracker.domain.model.MonthlyTrendPoint
+import com.personalfinance.tracker.domain.model.NetWorthBreakdown
 import com.personalfinance.tracker.domain.model.PeriodInsights
 import com.personalfinance.tracker.domain.model.RecurringItem
 import com.personalfinance.tracker.domain.model.SavingsGoal
@@ -72,7 +74,8 @@ private data class PlanningBundle(
     val budgets: Map<String, Long>,
     val allTimeBalance: Long,
     val goals: List<SavingsGoal>,
-    val debts: List<DebtRecord>
+    val debts: List<DebtRecord>,
+    val favoriteTemplates: List<FavoriteTemplate>
 )
 
 private data class BaseComputedState(
@@ -88,11 +91,13 @@ private data class BaseComputedState(
     val customCategories: List<CategoryItem>,
     val recurringItems: List<RecurringItem>,
     val pendingRecurringItems: List<RecurringItem>,
+    val favoriteTemplates: List<FavoriteTemplate>,
     val savingsGoals: List<SavingsGoal>,
     val debts: List<DebtRecord>,
     val totalGoalsSavedMinor: Long,
     val totalOwedToMeMinor: Long,
     val totalIOweMinor: Long,
+    val netWorth: NetWorthBreakdown,
     val sixMonthTrend: List<MonthlyTrendPoint>,
     val monthlyTransactions: List<Transaction>,
     val recentTransactions: List<Transaction>,
@@ -107,8 +112,15 @@ private data class FilteredHistoryState(
     val grouped: List<DateTransactionGroup>
 )
 
+private data class InsightQueryState(
+    val range: InsightRange = InsightRange.LAST_30_DAYS,
+    val customStart: LocalDate = LocalDate.now().minusDays(29),
+    val customEnd: LocalDate = LocalDate.now(),
+    val tagFilter: String? = null
+)
+
 private data class InsightsState(
-    val range: InsightRange,
+    val query: InsightQueryState,
     val insights: PeriodInsights
 )
 
@@ -120,7 +132,7 @@ class FinanceViewModel(
 
     private val selectedMonthFlow = MutableStateFlow(YearMonth.now())
     private val filterStateFlow = MutableStateFlow(FilterState())
-    private val insightRangeFlow = MutableStateFlow(InsightRange.LAST_30_DAYS)
+    private val insightQueryFlow = MutableStateFlow(InsightQueryState())
 
     private val _alerts = MutableSharedFlow<String>(extraBufferCapacity = 4)
     val alerts: SharedFlow<String> = _alerts.asSharedFlow()
@@ -145,13 +157,15 @@ class FinanceViewModel(
         repository.observeBudgets(),
         repository.observeAllTimeNetBalance(),
         repository.observeSavingsGoals(),
-        repository.observeDebts()
-    ) { budgets, allTimeBalance, goals, debts ->
+        repository.observeDebts(),
+        repository.observeFavoriteTemplates()
+    ) { budgets, allTimeBalance, goals, debts, templates ->
         PlanningBundle(
             budgets = budgets,
             allTimeBalance = allTimeBalance,
             goals = goals,
-            debts = debts
+            debts = debts,
+            favoriteTemplates = templates
         )
     }
 
@@ -242,6 +256,11 @@ class FinanceViewModel(
         val totalIOwe = planning.debts
             .filter { !it.isFullyPaid && it.direction == DebtDirection.I_OWE }
             .fold(0L) { acc, d -> acc + d.remainingMinorUnits }
+        val netWorth = FinanceCalculator.calculateNetWorthBreakdown(
+            walletBalances = walletBalances,
+            savingsGoals = planning.goals,
+            debts = planning.debts
+        )
 
         BaseComputedState(
             selectedMonth = month,
@@ -256,11 +275,13 @@ class FinanceViewModel(
             customCategories = core.customCategories,
             recurringItems = core.recurringItems,
             pendingRecurringItems = pendingRecurring,
+            favoriteTemplates = planning.favoriteTemplates,
             savingsGoals = planning.goals,
             debts = planning.debts,
             totalGoalsSavedMinor = totalGoalsSaved,
             totalOwedToMeMinor = totalOwedToMe,
             totalIOweMinor = totalIOwe,
+            netWorth = netWorth,
             sixMonthTrend = sixMonthTrend,
             monthlyTransactions = monthlyTransactions,
             recentTransactions = monthlyTransactions.take(5),
@@ -325,23 +346,25 @@ class FinanceViewModel(
     // Period insights compute independently of History search/filter changes.
     private val insightsStateFlow = combine(
         coreDataFlow,
-        insightRangeFlow
-    ) { core, insightRange ->
+        insightQueryFlow
+    ) { core, query ->
         val todayDate = LocalDate.now()
         val allCategories = CategoryItem.BUILT_IN + core.customCategories
-        val (insightStart, insightEnd) = when (insightRange) {
+        val (insightStart, insightEnd) = when (query.range) {
             InsightRange.THIS_WEEK -> Pair(todayDate.minusDays(6), todayDate)
             InsightRange.LAST_30_DAYS -> Pair(todayDate.minusDays(29), todayDate)
             InsightRange.SELECTED_MONTH -> Pair(core.month.atDay(1), core.month.atEndOfMonth())
             InsightRange.THIS_YEAR -> Pair(LocalDate.of(todayDate.year, 1, 1), todayDate)
+            InsightRange.CUSTOM -> Pair(query.customStart, query.customEnd)
         }
         val periodInsights = FinanceCalculator.calculatePeriodInsights(
             allTransactions = core.allTransactions,
             startDate = insightStart,
             endDate = insightEnd,
-            allCategories = allCategories
+            allCategories = allCategories,
+            tagFilter = query.tagFilter
         )
-        InsightsState(range = insightRange, insights = periodInsights)
+        InsightsState(query = query, insights = periodInsights)
     }.flowOn(Dispatchers.Default)
 
     val uiState: StateFlow<FinanceUiState> = combine(
@@ -360,13 +383,18 @@ class FinanceViewModel(
             customCategories = base.customCategories,
             recurringItems = base.recurringItems,
             pendingRecurringItems = base.pendingRecurringItems,
+            favoriteTemplates = base.favoriteTemplates,
             savingsGoals = base.savingsGoals,
             debts = base.debts,
             totalGoalsSavedMinor = base.totalGoalsSavedMinor,
             totalOwedToMeMinor = base.totalOwedToMeMinor,
             totalIOweMinor = base.totalIOweMinor,
+            netWorth = base.netWorth,
             sixMonthTrend = base.sixMonthTrend,
-            insightRange = insights.range,
+            insightRange = insights.query.range,
+            customInsightStart = insights.query.customStart,
+            customInsightEnd = insights.query.customEnd,
+            insightTagFilter = insights.query.tagFilter,
             periodInsights = insights.insights,
             monthlyTransactions = base.monthlyTransactions,
             recentTransactions = base.recentTransactions,
@@ -432,7 +460,55 @@ class FinanceViewModel(
     }
 
     fun updateInsightRange(range: InsightRange) {
-        insightRangeFlow.value = range
+        insightQueryFlow.value = insightQueryFlow.value.copy(range = range)
+    }
+
+    fun updateCustomInsightRange(start: LocalDate, end: LocalDate) {
+        val safeEnd = if (end.isBefore(start)) start else end
+        insightQueryFlow.value = insightQueryFlow.value.copy(
+            range = InsightRange.CUSTOM,
+            customStart = start,
+            customEnd = safeEnd
+        )
+    }
+
+    fun updateInsightTagFilter(tag: String?) {
+        insightQueryFlow.value = insightQueryFlow.value.copy(tagFilter = tag)
+    }
+
+    fun saveFavoriteTemplate(template: FavoriteTemplate) {
+        viewModelScope.launch {
+            repository.saveFavoriteTemplate(template)
+        }
+    }
+
+    fun deleteFavoriteTemplate(id: Long) {
+        viewModelScope.launch {
+            repository.deleteFavoriteTemplate(id)
+        }
+    }
+
+    suspend fun logFavoriteTemplateForToday(template: FavoriteTemplate): Transaction {
+        val created = repository.logFavoriteTemplateForToday(template)
+        if (template.type == TransactionType.EXPENSE) {
+            val targetMonth = YearMonth.from(created.date)
+            val allCats = CategoryItem.BUILT_IN + repository.getCustomCategoriesOnce()
+            val afterSummary = FinanceCalculator.calculateMonthlySummary(
+                repository.getTransactionsForMonthOnce(targetMonth),
+                allCats
+            )
+            // Re-use budget warning check safely against before-state approximation
+            val beforeSummary = afterSummary.copy(
+                totalExpenseMinor = (afterSummary.totalExpenseMinor - template.amountMinorUnits).coerceAtLeast(0L)
+            )
+            emitBudgetWarningIfTriggered(
+                month = targetMonth,
+                categoryKey = template.categoryKey,
+                allCategories = allCats,
+                beforeSummary = beforeSummary
+            )
+        }
+        return created
     }
 
     suspend fun getTransactionById(id: Long): Transaction? {
@@ -859,7 +935,8 @@ class FinanceViewModel(
             customCategories = repository.getCustomCategoriesOnce(),
             recurringItems = repository.getRecurringItemsOnce(),
             savingsGoals = repository.getSavingsGoalsOnce(),
-            debts = repository.getDebtsOnce()
+            debts = repository.getDebtsOnce(),
+            favoriteTemplates = repository.getFavoriteTemplatesOnce()
         )
         return Pair(BackupJsonCodec.encode(snapshot), snapshot)
     }

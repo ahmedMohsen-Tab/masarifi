@@ -69,11 +69,13 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.personalfinance.tracker.data.cloud.CloudAccountManager
 import com.personalfinance.tracker.data.cloud.CloudBackupMetadata
+import com.personalfinance.tracker.data.cloud.GoogleSignInHelper
 import com.personalfinance.tracker.data.local.ReceiptStorage
 import com.personalfinance.tracker.data.repository.SettingsRepository
 import com.personalfinance.tracker.domain.model.AppSettings
 import com.personalfinance.tracker.domain.model.BackupSnapshot
 import com.personalfinance.tracker.domain.model.CategoryItem
+import com.personalfinance.tracker.domain.model.FavoriteTemplate
 import com.personalfinance.tracker.domain.model.Transaction
 import com.personalfinance.tracker.domain.model.TransactionType
 import com.personalfinance.tracker.domain.model.Wallet
@@ -354,6 +356,53 @@ fun FinanceNavGraph(
         }
     }
 
+    val handleLogTemplateWithUndo: (FavoriteTemplate) -> Unit = remember(viewModel, snackbarHostState, currency, strings) {
+        { tpl ->
+            coroutineScope.launch {
+                val created = viewModel.logFavoriteTemplateForToday(tpl)
+                snackbarHostState.currentSnackbarData?.dismiss()
+                val formatted = MoneyFormatter.format(created.amountMinorUnits, currencyCode = currency)
+                val result = snackbarHostState.showSnackbar(
+                    message = if (strings.isArabic) {
+                        "تم تسجيل ${tpl.title} ($formatted)"
+                    } else {
+                        "Logged ${tpl.title} ($formatted)"
+                    },
+                    actionLabel = strings.undo,
+                    duration = SnackbarDuration.Short
+                )
+                if (result == SnackbarResult.ActionPerformed) {
+                    viewModel.deleteTransaction(created)
+                }
+            }
+        }
+    }
+
+    val performGoogleSignIn: suspend (Boolean) -> Result<Unit> = { popToHome ->
+        onExternalActivityStarting()
+        val tokenResult = GoogleSignInHelper.requestGoogleIdToken(hostActivity)
+        val idToken = tokenResult.getOrNull()
+        if (idToken == null) {
+            Result.failure(tokenResult.exceptionOrNull() ?: IllegalStateException("Google Sign-In failed"))
+        } else {
+            cloudAccountManager.signInWithGoogleIdToken(idToken).map {
+                settingsRepository.setAuthOnboardingCompleted(true)
+                val foundBackup = cloudAccountManager.state.value.lastBackup
+                if (foundBackup != null && foundBackup.transactionCount > 0) {
+                    postLoginBackupPrompt = foundBackup
+                }
+                if (popToHome) {
+                    navController.navigate(HOME_ROUTE) {
+                        popUpTo(AUTH_ONBOARDING_ROUTE) { inclusive = true }
+                    }
+                } else {
+                    navController.popBackStack()
+                }
+                Unit
+            }
+        }
+    }
+
     LaunchedEffect(viewModel) {
         viewModel.alerts.collect { alertMessage ->
             snackbarHostState.showSnackbar(
@@ -444,6 +493,7 @@ fun FinanceNavGraph(
                         }
                     }
                 },
+                onGoogleSignIn = { performGoogleSignIn(true) },
                 onForgotPassword = { email ->
                     cloudAccountManager.sendPasswordReset(email)
                 },
@@ -489,6 +539,7 @@ fun FinanceNavGraph(
                         navController.popBackStack()
                     }
                 },
+                onGoogleSignIn = { performGoogleSignIn(false) },
                 onForgotPassword = { email ->
                     cloudAccountManager.sendPasswordReset(email)
                 },
@@ -637,6 +688,9 @@ fun FinanceNavGraph(
                             onSaveWallet = viewModel::saveWallet,
                             onDeleteWallet = viewModel::deleteWallet,
                             onLogRecurring = viewModel::logRecurringForSelectedMonth,
+                            onSaveFavoriteTemplate = viewModel::saveFavoriteTemplate,
+                            onDeleteFavoriteTemplate = viewModel::deleteFavoriteTemplate,
+                            onLogFavoriteTemplate = handleLogTemplateWithUndo,
                             onSelectMonth = viewModel::selectMonth,
                             onSeeAllTransactions = { jumpToTab(HomeTab.HISTORY) },
                             onOpenBudget = { jumpToTab(HomeTab.BUDGET) },
@@ -702,6 +756,8 @@ fun FinanceNavGraph(
             InsightsScreen(
                 uiState = uiState,
                 onRangeChange = viewModel::updateInsightRange,
+                onCustomDateRangeChange = viewModel::updateCustomInsightRange,
+                onTagFilterChange = viewModel::updateInsightTagFilter,
                 onExportPdfClick = {
                     onExternalActivityStarting()
                     createPdfLauncher.launch("masarifi_statement_${uiState.selectedMonth}.pdf")
@@ -732,6 +788,7 @@ fun FinanceNavGraph(
                 onHideBalancesChange = settingsRepository::setHideBalances,
                 onAppLockChange = settingsRepository::setAppLockEnabled,
                 onReminderChange = settingsRepository::setReminder,
+                onAutoCloudBackupChange = settingsRepository::setAutoCloudBackupEnabled,
                 onOpenAuth = { navController.navigate(AUTH_SETTINGS_ROUTE) },
                 onBackupToCloud = performCloudBackup,
                 onRestoreFromCloud = {

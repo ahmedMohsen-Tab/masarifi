@@ -5,6 +5,7 @@ import com.personalfinance.tracker.domain.model.BudgetProgress
 import com.personalfinance.tracker.domain.model.Category
 import com.personalfinance.tracker.domain.model.CategoryItem
 import com.personalfinance.tracker.domain.model.CategoryScope
+import com.personalfinance.tracker.domain.model.FavoriteTemplate
 import com.personalfinance.tracker.domain.model.RecurringItem
 import com.personalfinance.tracker.domain.model.Transaction
 import com.personalfinance.tracker.domain.model.TransactionType
@@ -85,7 +86,19 @@ class BackupAndImportTest {
             ),
             wallets = wallets,
             customCategories = listOf(gym),
-            recurringItems = recurring
+            recurringItems = recurring,
+            favoriteTemplates = listOf(
+                FavoriteTemplate(
+                    id = 1L,
+                    title = "Morning Coffee",
+                    type = TransactionType.EXPENSE,
+                    amountMinorUnits = 4_500L,
+                    categoryKey = Category.FOOD.name,
+                    walletId = 1L,
+                    note = "Morning Coffee",
+                    tags = listOf("daily")
+                )
+            )
         )
 
         val encoded = BackupJsonCodec.encode(original)
@@ -100,6 +113,10 @@ class BackupAndImportTest {
         assertEquals(1, decoded.recurringItems.size)
         assertEquals("Home Internet", decoded.recurringItems[0].title)
         assertEquals("2026-12", decoded.recurringItems[0].lastLoggedYearMonth)
+        assertEquals(1, decoded.favoriteTemplates.size)
+        assertEquals("Morning Coffee", decoded.favoriteTemplates[0].title)
+        assertEquals(4_500L, decoded.favoriteTemplates[0].amountMinorUnits)
+        assertEquals(listOf("daily"), decoded.favoriteTemplates[0].tags)
         assertEquals(3, decoded.transactions.size)
         assertEquals(2_500_075L, decoded.transactions[0].amountMinorUnits)
         assertEquals("راتب \"ديسمبر\" \\ صافي", decoded.transactions[0].note)

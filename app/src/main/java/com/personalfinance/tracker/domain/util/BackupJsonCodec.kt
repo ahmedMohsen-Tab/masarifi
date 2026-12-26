@@ -6,6 +6,7 @@ import com.personalfinance.tracker.domain.model.CategoryItem
 import com.personalfinance.tracker.domain.model.CategoryScope
 import com.personalfinance.tracker.domain.model.DebtDirection
 import com.personalfinance.tracker.domain.model.DebtRecord
+import com.personalfinance.tracker.domain.model.FavoriteTemplate
 import com.personalfinance.tracker.domain.model.RecurringItem
 import com.personalfinance.tracker.domain.model.SavingsGoal
 import com.personalfinance.tracker.domain.model.Transaction
@@ -130,6 +131,26 @@ object BackupJsonCodec {
                 sb.appendLine("      \"dueDateEpochDay\": $dueDateJson,")
                 sb.appendLine("      \"note\": \"${escapeJson(d.note)}\",")
                 sb.appendLine("      \"isSettled\": ${d.isSettled}")
+                sb.appendLine("    }$comma")
+            }
+            sb.appendLine("  ],")
+        } else {
+            sb.appendLine("],")
+        }
+
+        sb.append("  \"favoriteTemplates\": [")
+        if (snapshot.favoriteTemplates.isNotEmpty()) {
+            sb.appendLine()
+            snapshot.favoriteTemplates.forEachIndexed { index, t ->
+                val comma = if (index < snapshot.favoriteTemplates.lastIndex) "," else ""
+                sb.appendLine("    {")
+                sb.appendLine("      \"title\": \"${escapeJson(t.title)}\",")
+                sb.appendLine("      \"type\": \"${t.type.name}\",")
+                sb.appendLine("      \"amountMinorUnits\": ${t.amountMinorUnits},")
+                sb.appendLine("      \"categoryKey\": \"${escapeJson(t.categoryKey)}\",")
+                sb.appendLine("      \"walletId\": ${t.walletId},")
+                sb.appendLine("      \"note\": \"${escapeJson(t.note)}\",")
+                sb.appendLine("      \"tags\": \"${escapeJson(TagCodec.encode(t.tags))}\"")
                 sb.appendLine("    }$comma")
             }
             sb.appendLine("  ],")
@@ -354,6 +375,37 @@ object BackupJsonCodec {
             }
         }
 
+        val favoriteTemplates = mutableListOf<FavoriteTemplate>()
+        @Suppress("UNCHECKED_CAST")
+        val rawTemplates = root["favoriteTemplates"] as? List<Any?>
+        if (rawTemplates != null) {
+            for (item in rawTemplates) {
+                @Suppress("UNCHECKED_CAST")
+                val obj = item as? Map<String, Any?> ?: continue
+                val title = (obj["title"] as? String)?.trim() ?: continue
+                val amount = obj["amountMinorUnits"] as? Long ?: continue
+                if (title.isEmpty() || amount <= 0L) continue
+                val type = TransactionType.fromNameOrDefault(obj["type"] as? String ?: "EXPENSE")
+                if (type == TransactionType.TRANSFER) continue
+                val catKey = obj["categoryKey"] as? String ?: Category.FOOD.name
+                val walletId = obj["walletId"] as? Long ?: Wallet.DEFAULT_WALLET_ID
+                val note = (obj["note"] as? String ?: "").take(120)
+                val tags = TagCodec.decode(obj["tags"] as? String)
+                favoriteTemplates.add(
+                    FavoriteTemplate(
+                        id = 0L,
+                        title = title,
+                        type = type,
+                        amountMinorUnits = amount,
+                        categoryKey = catKey,
+                        walletId = walletId,
+                        note = note,
+                        tags = tags
+                    )
+                )
+            }
+        }
+
         return BackupSnapshot(
             schemaVersion = schemaVersion,
             exportedAtIso = exportedAt,
@@ -364,7 +416,8 @@ object BackupJsonCodec {
             customCategories = customCategories,
             recurringItems = recurringItems,
             savingsGoals = savingsGoals,
-            debts = debts
+            debts = debts,
+            favoriteTemplates = favoriteTemplates
         )
     }
 

@@ -5,6 +5,7 @@ import android.content.SharedPreferences
 import androidx.compose.runtime.Immutable
 import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.GoogleAuthProvider
 import com.google.firebase.auth.UserProfileChangeRequest
 import com.google.firebase.firestore.FirebaseFirestore
 import com.personalfinance.tracker.BuildConfig
@@ -226,6 +227,31 @@ class CloudAccountManager(context: Context) {
                 email = fbUser.email ?: trimmedEmail,
                 displayName = fbUser.displayName?.takeIf { it.isNotBlank() }
                     ?: trimmedEmail.substringBefore('@')
+            )
+            _state.value = _state.value.copy(user = account, isBusy = false)
+            refreshBackupMetadata()
+            Result.success(account)
+        } catch (e: Exception) {
+            _state.value = _state.value.copy(isBusy = false)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun signInWithGoogleIdToken(idToken: String): Result<CloudAccountUser> {
+        val auth = authOrNull()
+            ?: return Result.failure(IllegalStateException(FIREBASE_NOT_CONFIGURED_MSG))
+        _state.value = _state.value.copy(isBusy = true)
+        return try {
+            val credential = GoogleAuthProvider.getCredential(idToken, null)
+            val result = auth.signInWithCredential(credential).await()
+            val fbUser = result.user
+                ?: error("Google Sign-In succeeded but user session was empty")
+            localPrefs.edit().putBoolean(KEY_LOCAL_ADMIN_SIGNED_IN, false).apply()
+            val account = CloudAccountUser(
+                uid = fbUser.uid,
+                email = fbUser.email.orEmpty(),
+                displayName = fbUser.displayName?.takeIf { it.isNotBlank() }
+                    ?: fbUser.email?.substringBefore('@').orEmpty()
             )
             _state.value = _state.value.copy(user = account, isBusy = false)
             refreshBackupMetadata()

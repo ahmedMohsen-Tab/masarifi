@@ -44,6 +44,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.foundation.layout.size
+import com.personalfinance.tracker.data.cloud.AutoCloudBackupScheduler
 import com.personalfinance.tracker.data.cloud.CloudAccountState
 import java.time.Instant
 import java.time.ZoneId
@@ -81,6 +82,7 @@ fun SettingsScreen(
     onHideBalancesChange: (Boolean) -> Unit,
     onAppLockChange: (Boolean) -> Unit,
     onReminderChange: (Boolean, Int, Int) -> Unit,
+    onAutoCloudBackupChange: (Boolean) -> Unit,
     onOpenAuth: () -> Unit,
     onBackupToCloud: suspend () -> Result<String>,
     onRestoreFromCloud: () -> Unit,
@@ -229,6 +231,47 @@ fun SettingsScreen(
                             } else {
                                 Text(strings.backupToCloudButton)
                             }
+                        }
+
+                        HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = strings.autoCloudBackupTitle,
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    fontWeight = FontWeight.Medium
+                                )
+                                Text(
+                                    text = strings.autoCloudBackupSubtitle,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Switch(
+                                checked = settings.autoCloudBackupEnabled,
+                                onCheckedChange = { enable ->
+                                    onAutoCloudBackupChange(enable)
+                                    if (enable) {
+                                        AutoCloudBackupScheduler.scheduleDailyOnWifi(context)
+                                    } else {
+                                        AutoCloudBackupScheduler.cancel(context)
+                                    }
+                                    coroutineScope.launch {
+                                        snackbarHostState.showSnackbar(
+                                            if (enable) {
+                                                if (strings.isArabic) "تم تفعيل النسخ السحابي اليومي عبر Wi-Fi" else "Daily Wi-Fi cloud backup enabled"
+                                            } else {
+                                                if (strings.isArabic) "تم إيقاف النسخ السحابي التلقائي" else "Auto cloud backup disabled"
+                                            }
+                                        )
+                                    }
+                                }
+                            )
                         }
 
                         Row(

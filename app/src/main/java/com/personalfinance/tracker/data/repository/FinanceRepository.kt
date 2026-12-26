@@ -6,6 +6,7 @@ import com.personalfinance.tracker.data.local.BudgetDao
 import com.personalfinance.tracker.data.local.BudgetEntity
 import com.personalfinance.tracker.data.local.CustomCategoryDao
 import com.personalfinance.tracker.data.local.DebtDao
+import com.personalfinance.tracker.data.local.FavoriteTemplateDao
 import com.personalfinance.tracker.data.local.RecurringItemDao
 import com.personalfinance.tracker.data.local.SavingsGoalDao
 import com.personalfinance.tracker.data.local.TransactionDao
@@ -18,6 +19,7 @@ import com.personalfinance.tracker.domain.model.Category
 import com.personalfinance.tracker.domain.model.CategoryItem
 import com.personalfinance.tracker.domain.model.DebtDirection
 import com.personalfinance.tracker.domain.model.DebtRecord
+import com.personalfinance.tracker.domain.model.FavoriteTemplate
 import com.personalfinance.tracker.domain.model.RecurringItem
 import com.personalfinance.tracker.domain.model.SavingsGoal
 import com.personalfinance.tracker.domain.model.SplitBillBreakdown
@@ -37,7 +39,8 @@ class FinanceRepository(
     private val customCategoryDao: CustomCategoryDao,
     private val recurringItemDao: RecurringItemDao,
     private val savingsGoalDao: SavingsGoalDao,
-    private val debtDao: DebtDao
+    private val debtDao: DebtDao,
+    private val favoriteTemplateDao: FavoriteTemplateDao
 ) {
     fun observeTransactionsForMonth(yearMonth: YearMonth): Flow<List<Transaction>> {
         val startDay = yearMonth.atDay(1).toEpochDay()
@@ -55,6 +58,40 @@ class FinanceRepository(
 
     fun observeAllTransactions(): Flow<List<Transaction>> {
         return transactionDao.observeAll().map { list -> list.map { it.toDomain() } }
+    }
+
+    fun observeFavoriteTemplates(): Flow<List<FavoriteTemplate>> {
+        return favoriteTemplateDao.observeAll().map { entities -> entities.map { it.toDomain() } }
+    }
+
+    suspend fun getFavoriteTemplatesOnce(): List<FavoriteTemplate> {
+        return favoriteTemplateDao.getAllOnce().map { it.toDomain() }
+    }
+
+    suspend fun saveFavoriteTemplate(template: FavoriteTemplate): Long {
+        return favoriteTemplateDao.upsert(template.toEntity())
+    }
+
+    suspend fun deleteFavoriteTemplate(id: Long) {
+        favoriteTemplateDao.deleteById(id)
+    }
+
+    suspend fun logFavoriteTemplateForToday(template: FavoriteTemplate): Transaction {
+        val noteText = template.note.ifBlank { template.title }
+        val newTx = Transaction(
+            id = 0L,
+            type = template.type,
+            amountMinorUnits = template.amountMinorUnits,
+            category = Category.fromNameOrDefault(template.categoryKey),
+            categoryKey = template.categoryKey,
+            walletId = template.walletId,
+            toWalletId = null,
+            note = noteText.take(120),
+            date = LocalDate.now(),
+            tags = template.tags
+        )
+        val savedId = transactionDao.upsert(newTx.toEntity())
+        return newTx.copy(id = savedId)
     }
 
     fun observeBudgets(): Flow<Map<String, Long>> {
@@ -364,6 +401,7 @@ class FinanceRepository(
                 recurringItemDao.deleteAll()
                 savingsGoalDao.deleteAll()
                 debtDao.deleteAll()
+                favoriteTemplateDao.deleteAll()
                 if (snapshot.wallets.isNotEmpty()) {
                     walletDao.deleteAll()
                 }
@@ -382,6 +420,9 @@ class FinanceRepository(
             }
             if (snapshot.debts.isNotEmpty()) {
                 debtDao.insertAll(snapshot.debts.map { it.copy(id = 0L).toEntity() })
+            }
+            if (snapshot.favoriteTemplates.isNotEmpty()) {
+                favoriteTemplateDao.insertAll(snapshot.favoriteTemplates.map { it.copy(id = 0L).toEntity() })
             }
             if (snapshot.transactions.isNotEmpty()) {
                 transactionDao.insertAll(snapshot.transactions.map { it.copy(id = 0L).toEntity() })

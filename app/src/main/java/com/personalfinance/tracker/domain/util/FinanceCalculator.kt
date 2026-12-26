@@ -4,12 +4,17 @@ import com.personalfinance.tracker.domain.model.BudgetProgress
 import com.personalfinance.tracker.domain.model.BudgetStatus
 import com.personalfinance.tracker.domain.model.CategoryItem
 import com.personalfinance.tracker.domain.model.CategorySpending
+import com.personalfinance.tracker.domain.model.DebtDirection
+import com.personalfinance.tracker.domain.model.DebtRecord
 import com.personalfinance.tracker.domain.model.MonthComparison
 import com.personalfinance.tracker.domain.model.MonthlySummary
 import com.personalfinance.tracker.domain.model.MonthlyTrendPoint
+import com.personalfinance.tracker.domain.model.NetWorthBreakdown
 import com.personalfinance.tracker.domain.model.PeriodInsights
+import com.personalfinance.tracker.domain.model.SavingsGoal
 import com.personalfinance.tracker.domain.model.SplitBillBreakdown
 import com.personalfinance.tracker.domain.model.SplitBillShare
+import com.personalfinance.tracker.domain.model.TagSpending
 import com.personalfinance.tracker.domain.model.Transaction
 import com.personalfinance.tracker.domain.model.TransactionType
 import com.personalfinance.tracker.domain.model.Wallet
@@ -241,13 +246,21 @@ object FinanceCalculator {
         allTransactions: List<Transaction>,
         startDate: LocalDate,
         endDate: LocalDate,
-        allCategories: List<CategoryItem> = CategoryItem.BUILT_IN
+        allCategories: List<CategoryItem> = CategoryItem.BUILT_IN,
+        tagFilter: String? = null
     ): PeriodInsights {
-        val inRange = allTransactions.filter { tx ->
-            !tx.date.isBefore(startDate) && !tx.date.isAfter(endDate)
+        val safeEnd = if (endDate.isBefore(startDate)) startDate else endDate
+        val normalizedTag = tagFilter?.trim()?.removePrefix("#")?.lowercase()?.takeIf { it.isNotEmpty() }
+        val inDateRange = allTransactions.filter { tx ->
+            !tx.date.isBefore(startDate) && !tx.date.isAfter(safeEnd)
+        }
+        val inRange = if (normalizedTag == null) {
+            inDateRange
+        } else {
+            inDateRange.filter { normalizedTag in it.tags }
         }
         val summary = calculateMonthlySummary(inRange, allCategories)
-        val dayCount = (ChronoUnit.DAYS.between(startDate, endDate) + 1L).coerceAtLeast(1L)
+        val dayCount = (ChronoUnit.DAYS.between(startDate, safeEnd) + 1L).coerceAtLeast(1L)
         val avgDailySpend = summary.totalExpenseMinor / dayCount
 
         var biggestExpense: Transaction? = null
@@ -263,11 +276,32 @@ object FinanceCalculator {
             }
         }
 
+        // Compute per-tag expense breakdown across the full selected date range so users can compare #tags.
+        val tagTotals = mutableMapOf<String, Long>()
+        val tagCounts = mutableMapOf<String, Int>()
+        for (tx in inDateRange) {
+            if (tx.type == TransactionType.EXPENSE && tx.tags.isNotEmpty()) {
+                for (tag in tx.tags) {
+                    tagTotals[tag] = saturatingAdd(tagTotals[tag] ?: 0L, tx.amountMinorUnits)
+                    tagCounts[tag] = (tagCounts[tag] ?: 0) + 1
+                }
+            }
+        }
+        val tagBreakdowns = tagTotals.entries
+            .map { (tag, total) ->
+                TagSpending(
+                    tag = tag,
+                    totalExpenseMinor = total,
+                    transactionCount = tagCounts[tag] ?: 0
+                )
+            }
+            .sortedByDescending { it.totalExpenseMinor }
+
         val topDayEntry = spentByDay.entries.maxByOrNull { it.value }
 
         return PeriodInsights(
             startDate = startDate,
-            endDate = endDate,
+            endDate = safeEnd,
             dayCount = dayCount,
             totalIncomeMinor = summary.totalIncomeMinor,
             totalExpenseMinor = summary.totalExpenseMinor,
@@ -277,7 +311,45 @@ object FinanceCalculator {
             biggestExpense = biggestExpense,
             highestSpendingDay = topDayEntry?.key,
             highestSpendingDayMinor = topDayEntry?.value ?: 0L,
-            categoryBreakdowns = summary.categoryBreakdowns
+            categoryBreakdowns = summary.categoryBreakdowns,
+            tagBreakdowns = tagBreakdowns,
+            activeTagFilter = normalizedTag
+        )
+    }
+
+    /**
+     * Calculates exact Net Worth = Wallets + Savings Goals + Owed to me - I owe.
+     */
+    fun calculateNetWorthBreakdown(
+        walletBalances: List<WalletBalance>,
+        savingsGoals: List<SavingsGoal>,
+        debts: List<DebtRecord>
+    ): NetWorthBreakdown {
+        var walletsTotal = 0L
+        for (wb in walletBalances) {
+            walletsTotal = saturatingAdd(walletsTotal, wb.balanceMinorUnits)
+        }
+        var goalsTotal = 0L
+        for (goal in savingsGoals) {
+            goalsTotal = saturatingAdd(goalsTotal, goal.savedMinorUnits.coerceAtLeast(0L))
+        }
+        var owedToMe = 0L
+        var iOwe = 0L
+        for (debt in debts) {
+            if (debt.isFullyPaid) continue
+            when (debt.direction) {
+                DebtDirection.OWED_TO_ME -> owedToMe = saturatingAdd(owedToMe, debt.remainingMinorUnits)
+                DebtDirection.I_OWE -> iOwe = saturatingAdd(iOwe, debt.remainingMinorUnits)
+            }
+        }
+        val assets = saturatingAdd(saturatingAdd(walletsTotal, goalsTotal), owedToMe)
+        val total = saturatingSubtract(assets, iOwe)
+        return NetWorthBreakdown(
+            walletsTotalMinor = walletsTotal,
+            savingsGoalsMinor = goalsTotal,
+            owedToMeMinor = owedToMe,
+            iOweMinor = iOwe,
+            totalNetWorthMinor = total
         )
     }
 

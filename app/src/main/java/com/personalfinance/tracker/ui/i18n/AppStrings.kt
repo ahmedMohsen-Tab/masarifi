@@ -231,7 +231,26 @@ data class AppStrings(
     val deleteAccountConfirmMessage: String,
     val cloudBackupFoundTitle: String,
     val restoreNowButton: String,
-    val notNowButton: String
+    val notNowButton: String,
+    val autoCloudBackupTitle: String,
+    val autoCloudBackupSubtitle: String,
+    val continueWithGoogleButton: String,
+    val quickTemplatesTitle: String,
+    val quickTemplatesEmptyHint: String,
+    val newTemplateTitle: String,
+    val editTemplateTitle: String,
+    val templateNameHint: String,
+    val historyListTab: String,
+    val historyCalendarTab: String,
+    val noTransactionsOnDay: String,
+    val netWorthTitle: String,
+    val netWorthWalletsLabel: String,
+    val netWorthGoalsLabel: String,
+    val rangeCustom: String,
+    val startDateLabel: String,
+    val endDateLabel: String,
+    val tagReportsTitle: String,
+    val noTaggedExpensesInPeriod: String
 ) {
     fun localizeType(type: TransactionType): String = when (type) {
         TransactionType.INCOME -> income
@@ -490,7 +509,26 @@ val EnglishStrings = AppStrings(
     deleteAccountConfirmMessage = "This permanently deletes your cloud account and saved cloud backups. Your local transactions on this phone will remain safe.",
     cloudBackupFoundTitle = "Cloud Backup Found",
     restoreNowButton = "Restore Now",
-    notNowButton = "Not Now"
+    notNowButton = "Not Now",
+    autoCloudBackupTitle = "Auto Daily Cloud Backup (Wi-Fi)",
+    autoCloudBackupSubtitle = "Quietly back up your data once a day when connected to Wi-Fi.",
+    continueWithGoogleButton = "Continue with Google",
+    quickTemplatesTitle = "Quick Templates",
+    quickTemplatesEmptyHint = "Save frequent expenses (Coffee 45, Metro 10) and log them in 1 tap.",
+    newTemplateTitle = "New Quick Template",
+    editTemplateTitle = "Edit Quick Template",
+    templateNameHint = "e.g., Morning Coffee, Metro, Lunch",
+    historyListTab = "List",
+    historyCalendarTab = "Calendar",
+    noTransactionsOnDay = "No transactions on this day.",
+    netWorthTitle = "Total Net Worth",
+    netWorthWalletsLabel = "Wallets",
+    netWorthGoalsLabel = "Savings Goals",
+    rangeCustom = "Custom",
+    startDateLabel = "From",
+    endDateLabel = "To",
+    tagReportsTitle = "Spending by #Tag",
+    noTaggedExpensesInPeriod = "No tagged expenses in this period yet."
 )
 
 val ArabicStrings = AppStrings(
@@ -712,7 +750,26 @@ val ArabicStrings = AppStrings(
     deleteAccountConfirmMessage = "سيتم حذف حسابك ونسخك الاحتياطية على السحابة نهائياً. ستبقى بياناتك المحلية على هذا الهاتف بأمان.",
     cloudBackupFoundTitle = "تم العثور على نسخة سحابية",
     restoreNowButton = "استعادة الآن",
-    notNowButton = "ليس الآن"
+    notNowButton = "ليس الآن",
+    autoCloudBackupTitle = "نسخ سحابي يومي تلقائي (Wi-Fi)",
+    autoCloudBackupSubtitle = "حفظ نسخة احتياطية لبياناتك تلقائياً كل يوم عند الاتصال بشبكة Wi-Fi.",
+    continueWithGoogleButton = "المتابعة بحساب Google",
+    quickTemplatesTitle = "قوالب سريعة (ضغطة واحدة)",
+    quickTemplatesEmptyHint = "احفظ مصاريفك اليومية المتكررة (قهوة 45، مترو 10) وسجلها بضغطة واحدة.",
+    newTemplateTitle = "قالب سريع جديد",
+    editTemplateTitle = "تعديل القالب السريع",
+    templateNameHint = "مثال: قهوة الصباح، مترو، غداء",
+    historyListTab = "القائمة",
+    historyCalendarTab = "التقويم",
+    noTransactionsOnDay = "لا توجد معاملات في هذا اليوم.",
+    netWorthTitle = "صافي الثروة الكلي",
+    netWorthWalletsLabel = "المحافظ",
+    netWorthGoalsLabel = "أهداف الادخار",
+    rangeCustom = "فترة مخصصة",
+    startDateLabel = "من",
+    endDateLabel = "إلى",
+    tagReportsTitle = "المصاريف حسب الوسم #Tag",
+    noTaggedExpensesInPeriod = "لا توجد مصاريف موسومة خلال هذه الفترة."
 )
 
 fun stringsFor(language: AppLanguage): AppStrings = when (language) {

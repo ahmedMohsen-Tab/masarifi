@@ -42,5 +42,6 @@ data class AppSettings(
     val reminderEnabled: Boolean = false,
     val reminderHour: Int = 21,
     val reminderMinute: Int = 0,
-    val authOnboardingCompleted: Boolean = false
+    val authOnboardingCompleted: Boolean = false,
+    val autoCloudBackupEnabled: Boolean = false
 )

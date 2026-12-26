@@ -5,9 +5,13 @@ import com.personalfinance.tracker.domain.model.BudgetStatus
 import com.personalfinance.tracker.domain.model.Category
 import com.personalfinance.tracker.domain.model.CategoryItem
 import com.personalfinance.tracker.domain.model.CategoryScope
+import com.personalfinance.tracker.domain.model.DebtDirection
+import com.personalfinance.tracker.domain.model.DebtRecord
+import com.personalfinance.tracker.domain.model.SavingsGoal
 import com.personalfinance.tracker.domain.model.Transaction
 import com.personalfinance.tracker.domain.model.TransactionType
 import com.personalfinance.tracker.domain.model.Wallet
+import com.personalfinance.tracker.domain.model.WalletBalance
 import com.personalfinance.tracker.domain.util.CsvExporter
 import com.personalfinance.tracker.domain.util.FinanceCalculator
 import com.personalfinance.tracker.domain.util.TagCodec
@@ -229,5 +233,53 @@ class FinanceCalculatorTest {
         assertEquals("travel,urgent_1", TagCodec.encode(listOf("#Travel", "travel", " ", "#Urgent_1")))
         assertEquals(listOf("work", "travel"), TagCodec.decode("work, #travel, work"))
         assertTrue(TagCodec.decode("").isEmpty())
+    }
+
+    @Test
+    fun calculateNetWorthBreakdown_combinesWalletsGoalsAndOpenDebtsExactly() {
+        val wallets = listOf(
+            WalletBalance(Wallet(1L, "Cash"), 500_000L),
+            WalletBalance(Wallet(2L, "Bank"), 1_000_000L)
+        )
+        val goals = listOf(
+            SavingsGoal(1L, "Emergency", targetMinorUnits = 500_000L, savedMinorUnits = 250_000L)
+        )
+        val debts = listOf(
+            DebtRecord(1L, "Ali", DebtDirection.OWED_TO_ME, totalMinorUnits = 100_000L, paidMinorUnits = 20_000L),
+            DebtRecord(2L, "Mona", DebtDirection.I_OWE, totalMinorUnits = 150_000L, paidMinorUnits = 50_000L),
+            DebtRecord(3L, "Old", DebtDirection.I_OWE, totalMinorUnits = 999_999L, paidMinorUnits = 999_999L, isSettled = true)
+        )
+
+        val nw = FinanceCalculator.calculateNetWorthBreakdown(wallets, goals, debts)
+        assertEquals(1_500_000L, nw.walletsTotalMinor)
+        assertEquals(250_000L, nw.savingsGoalsMinor)
+        assertEquals(80_000L, nw.owedToMeMinor)
+        assertEquals(100_000L, nw.iOweMinor)
+        // 1,500,000 + 250,000 + 80,000 - 100,000 = 1,730,000
+        assertEquals(1_730_000L, nw.totalNetWorthMinor)
+    }
+
+    @Test
+    fun calculatePeriodInsights_filtersByTagAndComputesTagBreakdowns() {
+        val start = LocalDate.of(2026, 12, 1)
+        val end = LocalDate.of(2026, 12, 10)
+        val txs = listOf(
+            Transaction(1L, TransactionType.EXPENSE, 120_000L, Category.TRANSPORT, Category.TRANSPORT.name, 1L, null, "Flight", LocalDate.of(2026, 12, 2), tags = listOf("travel", "work")),
+            Transaction(2L, TransactionType.EXPENSE, 80_000L, Category.FOOD, Category.FOOD.name, 1L, null, "Hotel dinner", LocalDate.of(2026, 12, 3), tags = listOf("travel")),
+            Transaction(3L, TransactionType.EXPENSE, 30_000L, Category.FOOD, Category.FOOD.name, 1L, null, "Office coffee", LocalDate.of(2026, 12, 4), tags = listOf("work"))
+        )
+
+        val allInsights = FinanceCalculator.calculatePeriodInsights(txs, start, end)
+        assertEquals(2, allInsights.tagBreakdowns.size)
+        assertEquals("travel", allInsights.tagBreakdowns[0].tag)
+        assertEquals(200_000L, allInsights.tagBreakdowns[0].totalExpenseMinor)
+        assertEquals(2, allInsights.tagBreakdowns[0].transactionCount)
+        assertEquals("work", allInsights.tagBreakdowns[1].tag)
+        assertEquals(150_000L, allInsights.tagBreakdowns[1].totalExpenseMinor)
+
+        val travelOnly = FinanceCalculator.calculatePeriodInsights(txs, start, end, tagFilter = "#travel")
+        assertEquals("travel", travelOnly.activeTagFilter)
+        assertEquals(200_000L, travelOnly.totalExpenseMinor)
+        assertEquals(2, travelOnly.transactionCount)
     }
 }

@@ -101,6 +101,7 @@ fun AuthScreen(
     onLanguageToggle: (AppLanguage) -> Unit,
     onRegister: suspend (name: String, email: String, password: String) -> Result<Unit>,
     onLogin: suspend (email: String, password: String) -> Result<Unit>,
+    onGoogleSignIn: suspend () -> Result<Unit>,
     onForgotPassword: suspend (email: String) -> Result<Unit>,
     onContinueOffline: () -> Unit,
     onNavigateBack: () -> Unit
@@ -628,6 +629,39 @@ fun AuthScreen(
                                     fontWeight = FontWeight.SemiBold
                                 )
                             }
+                        }
+
+                        OutlinedButton(
+                            enabled = !cloudState.isBusy,
+                            onClick = {
+                                keyboardController?.hide()
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                clearErrors()
+                                coroutineScope.launch {
+                                    val result = onGoogleSignIn()
+                                    result.onFailure { err ->
+                                        val msg = err.localizedMessage.orEmpty()
+                                        if (!msg.contains("cancelled", ignoreCase = true)) {
+                                            formError = friendlyAuthError(msg, strings.isArabic)
+                                        }
+                                    }
+                                }
+                            },
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp)
+                        ) {
+                            Text(
+                                text = "G  ",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            Text(
+                                text = strings.continueWithGoogleButton,
+                                fontWeight = FontWeight.SemiBold
+                            )
                         }
 
                         Row(

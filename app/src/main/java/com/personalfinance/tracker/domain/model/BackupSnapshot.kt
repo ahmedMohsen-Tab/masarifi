@@ -10,9 +10,10 @@ data class BackupSnapshot(
     val customCategories: List<CategoryItem> = emptyList(),
     val recurringItems: List<RecurringItem> = emptyList(),
     val savingsGoals: List<SavingsGoal> = emptyList(),
-    val debts: List<DebtRecord> = emptyList()
+    val debts: List<DebtRecord> = emptyList(),
+    val favoriteTemplates: List<FavoriteTemplate> = emptyList()
 ) {
     companion object {
-        const val CURRENT_SCHEMA_VERSION = 4
+        const val CURRENT_SCHEMA_VERSION = 5
     }
 }

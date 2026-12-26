@@ -5,12 +5,12 @@
 An offline-first Android app built with Kotlin, Jetpack Compose (Material 3), and Room (KSP) to track personal income, expenses, and monthly budgets in **EGP**.
 
 ## Features
-- **Dashboard:** Gradient Hero Balance card (monthly net balance, all-time total balance, month-over-month spending comparison), 1-tap Quick Actions (`Expense`, `Income`, `Transfer`), multi-wallet balance strip, pending recurring bills quick-log card, 6-month Income vs. Expense Canvas bar chart, custom Compose Canvas donut chart + animated category progress bars, budget quick view, and recent transactions.
+- **Dashboard:** Gradient Hero Balance card (monthly net balance, all-time total balance, month-over-month spending comparison), 1-tap Quick Actions (`Expense`, `Income`, `Transfer`), **1-Tap Quick Templates** (*Coffee 45*, *Metro 10*, etc. with instant Undo), multi-wallet balance strip, pending recurring bills quick-log card, 6-month Income vs. Expense Canvas bar chart, custom Compose Canvas donut chart + animated category progress bars, budget quick view, and recent transactions.
 - **Multiple Wallets & Transfers:** Built-in **Cash**, **Bank Card**, and **E-Wallet** accounts plus custom wallets and wallet-to-wallet transfers (excluded from income/expense inflation).
 - **Recurring Bills & Salary:** Save fixed monthly items (Salary, Rent, Internet, etc.) and log them for any month in 1 tap.
 - **Custom Categories:** Create, rename, recolor, and budget your own expense or income categories.
 - **Fast Add / Edit Flow:** Auto-focused amount input with built-in exact-integer math operators (`+`, `−`, `×`, `÷`, `=`), quick-add chips (`+20`, `+50`, `+100`, `+200`, `+500`), Expense/Income/Transfer toggle, wallet & category chips, date picker, optional notes, `#tags`, receipt photo attachments, and home-icon long-press app shortcuts.
-- **Transactions History:** Date-grouped list, instant search (including `#tag` search) decoupled from heavy analytics recalculation, compact collapsible `Filters` panel with active badge count, swipe-to-delete with haptic feedback & **Undo**, and 1-tap duplicate for today.
+- **Transactions History & Spending Calendar:** Switch between **List** (date-grouped list, instant search including `#tag`, compact collapsible `Filters` panel, swipe-to-delete with haptic feedback & **Undo**, 1-tap duplicate) and **Calendar** (monthly spending heatmap showing daily totals, colored intensity indicators, and 1-tap day transactions).
 - **Monthly Budget Tracker:** Overall monthly spending cap plus optional per-category limits (built-in & custom) with **80%** warning and **100%** over-limit visual indicators and instant post-save alerts.
 - **Money Planning (Goals & Debts Tab):**
   - **Savings Goals:** Create savings targets with colors and target dates, deposit from any wallet (with optional wallet deduction), and track exact progress bars.
@@ -27,15 +27,15 @@ An offline-first Android app built with Kotlin, Jetpack Compose (Material 3), an
 - **Reports & Attachments:**
   - **Monthly PDF Statement:** Export a clean, multi-page A4 `.pdf` financial statement using Android's native `PdfDocument` API (zero external libraries).
   - **Receipt Photo Attachments:** Snap a photo with the camera or pick from your gallery to attach compressed private receipt images to any transaction, with full-screen preview.
-  - **Smart Insights:** Analyze *Last 7 Days*, *Last 30 Days*, *Selected Month*, or *This Year* with exact average daily spend, biggest expense, and highest-spending day highlights.
+  - **Smart Insights, Net Worth & Tag Reports:** View **Total Net Worth** (`Wallets + Savings Goals + Owed to me − I owe`), analyze *Last 7 Days*, *Last 30 Days*, *Selected Month*, *This Year*, or any **Custom Date Range**, and drill into **Spending by `#Tag`** (e.g., total cost of `#travel`).
 - **Pro Offline Extras:**
   - **Split Bill Calculator:** Divide shared expenses equally with exact minor-unit math (zero lost piasters), either logging the full bill + creating **Owed to me** debts for each friend in 1 tap, or logging only your own share.
   - **Transaction Tags (`#work`, `#travel`, `#urgent`, custom):** Tag any transaction, view `#tag` pills on transaction rows, filter by tag in History, and preserve tags in CSV & JSON Backup (v4).
   - **Google Play Release Signing Ready:** Supports optional `keystore.properties` (see `keystore.properties.example`) with R8 minification and resource shrinking for compact `.aab` Play Store bundles.
 - **Account Registration, Login & Firebase Cloud Backup:**
-  - First-launch **Register / Login** screen with **Continue Offline (Guest)** option, live password strength meter, and instant English/Arabic toggle.
-  - Powered by **Firebase Authentication** (Email/Password + Forgot Password reset) and **Cloud Firestore** per-user Gzip-compressed backups (`users/{uid}/backups/latest`) using the full v4 JSON backup format.
-  - Auto-prompts to restore existing cloud backups right after login, and includes Play Store-compliant in-app **Delete Account & Cloud Data** in Settings.
+  - First-launch **Register / Login** screen with **Continue with Google** (Android Credential Manager), **Continue Offline (Guest)** option, live password strength meter, and instant English/Arabic toggle.
+  - Powered by **Firebase Authentication** (Email/Password + Google Sign-In + Forgot Password reset) and **Cloud Firestore** per-user Gzip-compressed backups (`users/{uid}/backups/latest`) using the full v5 JSON backup format (including Favorite Templates).
+  - Optional **Automatic Daily Cloud Backup (Wi-Fi)** via WorkManager, auto-prompt to restore existing cloud backups right after login, and Play Store-compliant in-app **Delete Account & Cloud Data** in Settings.
 - **Data Safety & Portability:**
   - **Full JSON Backup & Restore (v4, backwards-compatible with v1–v3):** Back up all transactions (including tags), budgets, wallets, custom categories, recurring items, savings goals, and debts to a `.json` file and restore anytime (Merge or Replace All atomically).
   - **CSV Export & Import:** Export the selected month or all time (UTF-8 BOM for Arabic Excel compatibility, including `#tags`) and import `.csv` transactions back via Android's system file picker with zero storage permissions needed.

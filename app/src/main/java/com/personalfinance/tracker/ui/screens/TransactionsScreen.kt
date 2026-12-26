@@ -34,6 +34,9 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
@@ -41,6 +44,7 @@ import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -55,6 +59,7 @@ import androidx.compose.ui.unit.dp
 import com.personalfinance.tracker.domain.model.Transaction
 import com.personalfinance.tracker.domain.model.TransactionType
 import com.personalfinance.tracker.domain.util.MoneyFormatter
+import com.personalfinance.tracker.ui.components.MonthlySpendingCalendar
 import com.personalfinance.tracker.ui.components.TransactionRow
 import com.personalfinance.tracker.ui.i18n.LocalAppStrings
 import com.personalfinance.tracker.ui.i18n.LocalCurrencyCode
@@ -65,6 +70,7 @@ import com.personalfinance.tracker.ui.viewmodel.FinanceUiState
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TransactionsScreen(
     uiState: FinanceUiState,
@@ -83,6 +89,18 @@ fun TransactionsScreen(
     val strings = LocalAppStrings.current
     val grouped = uiState.groupedFilteredTransactions
     var filtersExpanded by rememberSaveable { mutableStateOf(false) }
+    var showCalendarView by rememberSaveable { mutableStateOf(false) }
+    var selectedCalendarEpochDay by rememberSaveable(uiState.selectedMonth.toString()) {
+        val defaultDate = if (uiState.today.year == uiState.selectedMonth.year &&
+            uiState.today.month == uiState.selectedMonth.month
+        ) {
+            uiState.today
+        } else {
+            uiState.selectedMonth.atDay(1)
+        }
+        mutableLongStateOf(defaultDate.toEpochDay())
+    }
+    val selectedCalendarDate = LocalDate.ofEpochDay(selectedCalendarEpochDay)
 
     val extraFilterCount = (if (uiState.walletFilterId != null) 1 else 0) +
         (if (uiState.categoryFilterKey != null) 1 else 0) +
@@ -98,6 +116,24 @@ fun TransactionsScreen(
                 .padding(start = 16.dp, end = 16.dp, top = 8.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
+            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                SegmentedButton(
+                    selected = !showCalendarView,
+                    onClick = { showCalendarView = false },
+                    shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2)
+                ) {
+                    Text(strings.historyListTab)
+                }
+                SegmentedButton(
+                    selected = showCalendarView,
+                    onClick = { showCalendarView = true },
+                    shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2)
+                ) {
+                    Text(strings.historyCalendarTab)
+                }
+            }
+
+            if (!showCalendarView) {
             OutlinedTextField(
                 value = uiState.searchQuery,
                 onValueChange = onSearchQueryChange,
@@ -233,9 +269,69 @@ fun TransactionsScreen(
                     }
                 }
             }
+            }
         }
 
-        if (grouped.isEmpty()) {
+        if (showCalendarView) {
+            val dayTransactions = remember(uiState.monthlyTransactions, selectedCalendarDate) {
+                uiState.monthlyTransactions.filter { it.date == selectedCalendarDate }
+            }
+            val dayNet = remember(dayTransactions) {
+                dayTransactions.sumOf { tx ->
+                    when (tx.type) {
+                        TransactionType.INCOME -> tx.amountMinorUnits
+                        TransactionType.EXPENSE -> -tx.amountMinorUnits
+                        TransactionType.TRANSFER -> 0L
+                    }
+                }
+            }
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 96.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                item(key = "monthly_calendar_grid") {
+                    MonthlySpendingCalendar(
+                        selectedMonth = uiState.selectedMonth,
+                        monthlyTransactions = uiState.monthlyTransactions,
+                        selectedDate = selectedCalendarDate,
+                        today = uiState.today,
+                        onSelectDate = { date -> selectedCalendarEpochDay = date.toEpochDay() }
+                    )
+                }
+
+                if (dayTransactions.isEmpty()) {
+                    item(key = "calendar_day_empty") {
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                            elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+                        ) {
+                            Text(
+                                text = strings.noTransactionsOnDay,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(16.dp)
+                            )
+                        }
+                    }
+                } else {
+                    item(key = "calendar_day_group") {
+                        DateGroupCard(
+                            group = DateTransactionGroup(
+                                date = selectedCalendarDate,
+                                dailyNetMinor = dayNet,
+                                transactions = dayTransactions
+                            ),
+                            uiState = uiState,
+                            onTransactionClick = onTransactionClick,
+                            onDeleteTransaction = onDeleteTransaction,
+                            onDuplicateTransaction = onDuplicateTransaction
+                        )
+                    }
+                }
+            }
+        } else if (grouped.isEmpty()) {
             val hasActiveFilters = uiState.searchQuery.isNotBlank() ||
                 uiState.typeFilter != null ||
                 uiState.categoryFilterKey != null ||

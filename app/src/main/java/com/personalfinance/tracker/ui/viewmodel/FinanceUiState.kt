@@ -5,10 +5,12 @@ import com.personalfinance.tracker.domain.model.BudgetProgress
 import com.personalfinance.tracker.domain.model.BudgetStatus
 import com.personalfinance.tracker.domain.model.CategoryItem
 import com.personalfinance.tracker.domain.model.DebtRecord
+import com.personalfinance.tracker.domain.model.FavoriteTemplate
 import com.personalfinance.tracker.domain.model.InsightRange
 import com.personalfinance.tracker.domain.model.MonthComparison
 import com.personalfinance.tracker.domain.model.MonthlySummary
 import com.personalfinance.tracker.domain.model.MonthlyTrendPoint
+import com.personalfinance.tracker.domain.model.NetWorthBreakdown
 import com.personalfinance.tracker.domain.model.PeriodInsights
 import com.personalfinance.tracker.domain.model.RecurringItem
 import com.personalfinance.tracker.domain.model.SavingsGoal
@@ -38,13 +40,18 @@ data class FinanceUiState(
     val customCategories: List<CategoryItem> = emptyList(),
     val recurringItems: List<RecurringItem> = emptyList(),
     val pendingRecurringItems: List<RecurringItem> = emptyList(),
+    val favoriteTemplates: List<FavoriteTemplate> = emptyList(),
     val savingsGoals: List<SavingsGoal> = emptyList(),
     val debts: List<DebtRecord> = emptyList(),
     val totalGoalsSavedMinor: Long = 0L,
     val totalOwedToMeMinor: Long = 0L,
     val totalIOweMinor: Long = 0L,
+    val netWorth: NetWorthBreakdown = NetWorthBreakdown(),
     val sixMonthTrend: List<MonthlyTrendPoint> = emptyList(),
     val insightRange: InsightRange = InsightRange.LAST_30_DAYS,
+    val customInsightStart: LocalDate = LocalDate.now().minusDays(29),
+    val customInsightEnd: LocalDate = LocalDate.now(),
+    val insightTagFilter: String? = null,
     val periodInsights: PeriodInsights = PeriodInsights(
         startDate = LocalDate.now().minusDays(29),
         endDate = LocalDate.now(),

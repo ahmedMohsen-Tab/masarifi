@@ -54,6 +54,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.personalfinance.tracker.domain.model.BudgetStatus
 import com.personalfinance.tracker.domain.model.CategoryItem
+import com.personalfinance.tracker.domain.model.FavoriteTemplate
 import com.personalfinance.tracker.domain.model.MonthComparison
 import com.personalfinance.tracker.domain.model.RecurringItem
 import com.personalfinance.tracker.domain.model.Transaction
@@ -64,6 +65,7 @@ import com.personalfinance.tracker.domain.util.MoneyFormatter
 import com.personalfinance.tracker.ui.components.AppIcons
 import com.personalfinance.tracker.ui.components.CategorySpendingBreakdown
 import com.personalfinance.tracker.ui.components.EditWalletDialog
+import com.personalfinance.tracker.ui.components.FavoriteTemplateDialog
 import com.personalfinance.tracker.ui.components.SixMonthTrendChart
 import com.personalfinance.tracker.ui.components.TransactionRow
 import com.personalfinance.tracker.ui.components.composeColor
@@ -91,6 +93,9 @@ fun DashboardScreen(
     onSaveWallet: (id: Long, name: String, iconKey: String, colorArgb: Long) -> Unit,
     onDeleteWallet: (Long) -> Unit,
     onLogRecurring: (RecurringItem) -> Unit,
+    onSaveFavoriteTemplate: (FavoriteTemplate) -> Unit,
+    onDeleteFavoriteTemplate: (Long) -> Unit,
+    onLogFavoriteTemplate: (FavoriteTemplate) -> Unit,
     onSelectMonth: (YearMonth) -> Unit,
     onSeeAllTransactions: () -> Unit,
     onOpenBudget: () -> Unit,
@@ -101,8 +106,13 @@ fun DashboardScreen(
     val haptic = LocalHapticFeedback.current
     var showAddWalletDialog by rememberSaveable { mutableStateOf(false) }
     var editingWalletId by rememberSaveable { mutableStateOf<Long?>(null) }
+    var showAddTemplateDialog by rememberSaveable { mutableStateOf(false) }
+    var editingTemplateId by rememberSaveable { mutableStateOf<Long?>(null) }
     val editingWallet = editingWalletId?.let { id ->
         uiState.wallets.firstOrNull { it.id == id }
+    }
+    val editingTemplate = editingTemplateId?.let { id ->
+        uiState.favoriteTemplates.firstOrNull { it.id == id }
     }
 
     LazyColumn(
@@ -142,6 +152,19 @@ fun DashboardScreen(
                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     onTransferClick()
                 }
+            )
+        }
+
+        item(key = "quick_templates") {
+            QuickTemplatesCard(
+                templates = uiState.favoriteTemplates,
+                resolveCategory = uiState::resolveCategory,
+                onTemplateTap = { tpl ->
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onLogFavoriteTemplate(tpl)
+                },
+                onEditTemplate = { tpl -> editingTemplateId = tpl.id },
+                onAddTemplate = { showAddTemplateDialog = true }
             )
         }
 
@@ -308,6 +331,161 @@ fun DashboardScreen(
                 editingWalletId = null
             }
         )
+    }
+
+    if (showAddTemplateDialog) {
+        FavoriteTemplateDialog(
+            initialTemplate = null,
+            allCategories = uiState.allCategories,
+            wallets = uiState.wallets,
+            onDismiss = { showAddTemplateDialog = false },
+            onSave = { tpl ->
+                onSaveFavoriteTemplate(tpl)
+                showAddTemplateDialog = false
+            }
+        )
+    }
+
+    editingTemplate?.let { tpl ->
+        FavoriteTemplateDialog(
+            initialTemplate = tpl,
+            allCategories = uiState.allCategories,
+            wallets = uiState.wallets,
+            onDismiss = { editingTemplateId = null },
+            onSave = { updated ->
+                onSaveFavoriteTemplate(updated)
+                editingTemplateId = null
+            },
+            onDelete = { id ->
+                onDeleteFavoriteTemplate(id)
+                editingTemplateId = null
+            }
+        )
+    }
+}
+
+@Composable
+private fun QuickTemplatesCard(
+    templates: List<FavoriteTemplate>,
+    resolveCategory: (String) -> CategoryItem,
+    onTemplateTap: (FavoriteTemplate) -> Unit,
+    onEditTemplate: (FavoriteTemplate) -> Unit,
+    onAddTemplate: () -> Unit
+) {
+    val strings = LocalAppStrings.current
+    val currency = LocalCurrencyCode.current
+    val masked = LocalHideBalances.current
+
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+    ) {
+        Column(
+            modifier = Modifier.padding(vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = strings.quickTemplatesTitle,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold
+                )
+                TextButton(onClick = onAddTemplate) {
+                    Icon(
+                        imageVector = Icons.Rounded.Add,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(2.dp))
+                    Text(strings.add)
+                }
+            }
+
+            if (templates.isEmpty()) {
+                Text(
+                    text = strings.quickTemplatesEmptyHint,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 16.dp)
+                )
+            } else {
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    items(templates, key = { "tpl_${it.id}" }) { tpl ->
+                        val cat = resolveCategory(tpl.categoryKey)
+                        val accent = if (tpl.type == TransactionType.INCOME) IncomeGreen else cat.composeColor()
+                        OutlinedCard(
+                            onClick = { onTemplateTap(tpl) },
+                            modifier = Modifier.width(146.dp)
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(10.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(28.dp)
+                                            .clip(CircleShape)
+                                            .background(accent.copy(alpha = 0.16f)),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = cat.icon(),
+                                            contentDescription = null,
+                                            tint = accent,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
+                                    Text(
+                                        text = strings.edit,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(6.dp))
+                                            .clickable { onEditTemplate(tpl) }
+                                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                                    )
+                                }
+                                Text(
+                                    text = tpl.title,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.Medium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = MoneyFormatter.format(
+                                        if (tpl.type == TransactionType.EXPENSE) -tpl.amountMinorUnits else tpl.amountMinorUnits,
+                                        showPlusSign = tpl.type == TransactionType.INCOME,
+                                        currencyCode = currency,
+                                        masked = masked
+                                    ),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (tpl.type == TransactionType.INCOME) IncomeGreen else ExpenseRed,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 
