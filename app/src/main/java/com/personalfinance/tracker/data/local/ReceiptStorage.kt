@@ -118,6 +118,31 @@ object ReceiptStorage {
         }
     }
 
+    /**
+     * Deletes unreferenced receipt files from internal storage.
+     * By default skips files modified within the last 5 minutes so active drafts or Undo
+     * snackbars are never broken.
+     */
+    fun cleanupOrphanedFiles(
+        context: Context,
+        referencedPaths: Set<String>,
+        minAgeMillis: Long = 5 * 60 * 1000L
+    ): Int {
+        val dir = File(context.applicationContext.filesDir, RECEIPTS_DIR)
+        if (!dir.isDirectory) return 0
+        val cutoff = System.currentTimeMillis() - minAgeMillis
+        var deleted = 0
+        dir.listFiles()?.forEach { file ->
+            if (file.isFile &&
+                file.absolutePath !in referencedPaths &&
+                file.lastModified() <= cutoff
+            ) {
+                if (file.delete()) deleted++
+            }
+        }
+        return deleted
+    }
+
     private fun calculateInSampleSize(width: Int, height: Int, maxDim: Int): Int {
         var sample = 1
         var longest = maxOf(width, height)

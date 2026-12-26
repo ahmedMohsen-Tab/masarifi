@@ -79,6 +79,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.personalfinance.tracker.BuildConfig
 import com.personalfinance.tracker.data.cloud.CloudAccountState
 import com.personalfinance.tracker.domain.model.AppLanguage
 import com.personalfinance.tracker.domain.util.AuthValidator
@@ -137,7 +138,8 @@ fun AuthScreen(
         if (!cloudState.isBusy) {
             clearErrors()
             var hasError = false
-            val isAdminLogin = !isRegisterMode && AuthValidator.isAdminCredentials(email, password)
+            val isAdminLogin = !isRegisterMode &&
+                AuthValidator.isAdminCredentials(email, password, allowLocalAdmin = BuildConfig.DEBUG)
             if (isRegisterMode && !AuthValidator.isValidDisplayName(fullName)) {
                 nameError = strings.invalidNameError
                 hasError = true
@@ -147,7 +149,7 @@ fun AuthScreen(
                     emailError = strings.invalidEmailError
                     hasError = true
                 }
-            } else if (!AuthValidator.isValidLoginIdentifier(email)) {
+            } else if (!AuthValidator.isValidLoginIdentifier(email, allowLocalAdmin = BuildConfig.DEBUG)) {
                 emailError = strings.invalidEmailError
                 hasError = true
             }
@@ -180,7 +182,7 @@ fun AuthScreen(
     val emailLooksValid = if (isRegisterMode) {
         AuthValidator.isValidEmail(email)
     } else {
-        AuthValidator.isValidLoginIdentifier(email)
+        AuthValidator.isValidLoginIdentifier(email, allowLocalAdmin = BuildConfig.DEBUG)
     }
     val passwordStrength = AuthValidator.passwordStrength(password)
     val confirmMatches = confirmPassword.isNotEmpty() && AuthValidator.passwordsMatch(password, confirmPassword)
@@ -406,7 +408,11 @@ fun AuthScreen(
                             shape = RoundedCornerShape(14.dp),
                             label = {
                                 Text(
-                                    if (isRegisterMode) strings.emailLabel else strings.emailOrUsernameLabel
+                                    if (isRegisterMode || !BuildConfig.DEBUG) {
+                                        strings.emailLabel
+                                    } else {
+                                        strings.emailOrUsernameLabel
+                                    }
                                 )
                             },
                             leadingIcon = {

@@ -10,14 +10,17 @@ object AuthValidator {
     fun isValidEmail(email: String): Boolean =
         EMAIL_REGEX.matches(email.trim())
 
-    fun isAdminUsername(input: String): Boolean =
-        input.trim().equals(LOCAL_ADMIN_USERNAME, ignoreCase = true)
+    fun isAdminUsername(input: String, allowLocalAdmin: Boolean): Boolean =
+        allowLocalAdmin && input.trim().equals(LOCAL_ADMIN_USERNAME, ignoreCase = true)
 
-    fun isAdminCredentials(identifier: String, password: String): Boolean =
-        isAdminUsername(identifier) && password == LOCAL_ADMIN_PASSWORD
+    fun isAdminCredentials(
+        identifier: String,
+        password: String,
+        allowLocalAdmin: Boolean
+    ): Boolean = isAdminUsername(identifier, allowLocalAdmin) && password == LOCAL_ADMIN_PASSWORD
 
-    fun isValidLoginIdentifier(input: String): Boolean =
-        isValidEmail(input) || isAdminUsername(input)
+    fun isValidLoginIdentifier(input: String, allowLocalAdmin: Boolean = false): Boolean =
+        isValidEmail(input) || isAdminUsername(input, allowLocalAdmin)
 
     fun isValidPassword(password: String): Boolean =
         password.length >= MIN_PASSWORD_LENGTH

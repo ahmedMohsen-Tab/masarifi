@@ -9,6 +9,7 @@ import com.personalfinance.tracker.domain.model.RecurringItem
 import com.personalfinance.tracker.domain.model.Transaction
 import com.personalfinance.tracker.domain.model.TransactionType
 import com.personalfinance.tracker.domain.model.Wallet
+import com.personalfinance.tracker.domain.util.BackupCompression
 import com.personalfinance.tracker.domain.util.BackupJsonCodec
 import com.personalfinance.tracker.domain.util.CsvExporter
 import com.personalfinance.tracker.domain.util.CsvImporter
@@ -182,5 +183,36 @@ class BackupAndImportTest {
         assertEquals(2, result.skippedRows)
         assertTrue(result.transactions.any { it.amountMinorUnits == 7_550L })
         assertTrue(result.transactions.any { it.amountMinorUnits == 500_000L })
+    }
+
+    @Test
+    fun backupCompression_shrinksPayloadAndRoundTripsUnicodeJsonLosslessly() {
+        val sampleTxs = (1..80).map { i ->
+            Transaction(
+                id = i.toLong(),
+                type = if (i % 5 == 0) TransactionType.INCOME else TransactionType.EXPENSE,
+                amountMinorUnits = i * 1_250L,
+                category = Category.FOOD,
+                categoryKey = Category.FOOD.name,
+                walletId = 1L,
+                toWalletId = null,
+                note = "مصروف رقم $i • Groceries & Coffee",
+                date = LocalDate.of(2026, 12, 1).plusDays((i % 25).toLong()),
+                tags = listOf("daily", "food")
+            )
+        }
+        val snapshot = BackupSnapshot(
+            exportedAtIso = "2026-12-26T18:30:00Z",
+            currencyCode = "EGP",
+            transactions = sampleTxs,
+            budgets = mapOf(BudgetProgress.OVERALL_KEY to 1_500_000L)
+        )
+        val rawJson = BackupJsonCodec.encode(snapshot)
+        val compressed = BackupCompression.compressToBase64(rawJson)
+        val decompressed = BackupCompression.decompressFromBase64(compressed)
+
+        assertTrue(compressed.length < rawJson.length / 2)
+        assertEquals(rawJson, decompressed)
+        assertEquals(80, BackupJsonCodec.decode(decompressed).transactions.size)
     }
 }

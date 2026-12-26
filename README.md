@@ -33,9 +33,9 @@ An offline-first Android app built with Kotlin, Jetpack Compose (Material 3), an
   - **Transaction Tags (`#work`, `#travel`, `#urgent`, custom):** Tag any transaction, view `#tag` pills on transaction rows, filter by tag in History, and preserve tags in CSV & JSON Backup (v4).
   - **Google Play Release Signing Ready:** Supports optional `keystore.properties` (see `keystore.properties.example`) with R8 minification and resource shrinking for compact `.aab` Play Store bundles.
 - **Account Registration, Login & Firebase Cloud Backup:**
-  - First-launch **Register / Login** screen with **Continue Offline (Guest)** option and instant English/Arabic toggle.
-  - Powered by **Firebase Authentication** (Email/Password + Forgot Password reset) and **Cloud Firestore** per-user backups (`users/{uid}/backups/latest`) using the full v4 JSON backup format.
-  - Sign in, back up to the cloud, or restore (Merge or Replace All) anytime from **Settings** or **Data & Backup**.
+  - First-launch **Register / Login** screen with **Continue Offline (Guest)** option, live password strength meter, and instant English/Arabic toggle.
+  - Powered by **Firebase Authentication** (Email/Password + Forgot Password reset) and **Cloud Firestore** per-user Gzip-compressed backups (`users/{uid}/backups/latest`) using the full v4 JSON backup format.
+  - Auto-prompts to restore existing cloud backups right after login, and includes Play Store-compliant in-app **Delete Account & Cloud Data** in Settings.
 - **Data Safety & Portability:**
   - **Full JSON Backup & Restore (v4, backwards-compatible with v1–v3):** Back up all transactions (including tags), budgets, wallets, custom categories, recurring items, savings goals, and debts to a `.json` file and restore anytime (Merge or Replace All atomically).
   - **CSV Export & Import:** Export the selected month or all time (UTF-8 BOM for Arabic Excel compatibility, including `#tags`) and import `.csv` transactions back via Android's system file picker with zero storage permissions needed.

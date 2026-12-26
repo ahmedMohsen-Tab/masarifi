@@ -868,6 +868,12 @@ class FinanceViewModel(
         repository.restoreBackup(snapshot, replaceExisting)
     }
 
+    suspend fun getReferencedReceiptPaths(): Set<String> {
+        return repository.getAllTransactionsOnce()
+            .mapNotNull { it.receiptPath?.takeIf { p -> p.isNotBlank() } }
+            .toSet()
+    }
+
     suspend fun importCsvTransactions(rawCsv: String): CsvImportResult {
         val allCats = CategoryItem.BUILT_IN + repository.getCustomCategoriesOnce()
         val wallets = repository.getWalletsOnce()

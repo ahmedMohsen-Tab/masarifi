@@ -7,8 +7,10 @@ import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.UserProfileChangeRequest
 import com.google.firebase.firestore.FirebaseFirestore
+import com.personalfinance.tracker.BuildConfig
 import com.personalfinance.tracker.domain.model.BackupSnapshot
 import com.personalfinance.tracker.domain.util.AuthValidator
+import com.personalfinance.tracker.domain.util.BackupCompression
 import com.personalfinance.tracker.domain.util.BackupJsonCodec
 import java.io.File
 import kotlinx.coroutines.Dispatchers
@@ -93,7 +95,7 @@ class CloudAccountManager(context: Context) {
     }
 
     private fun readCurrentUser(): CloudAccountUser? {
-        if (localPrefs.getBoolean(KEY_LOCAL_ADMIN_SIGNED_IN, false)) {
+        if (BuildConfig.DEBUG && localPrefs.getBoolean(KEY_LOCAL_ADMIN_SIGNED_IN, false)) {
             return LOCAL_ADMIN_USER
         }
         val fbUser = authOrNull()?.currentUser ?: return null
@@ -112,7 +114,7 @@ class CloudAccountManager(context: Context) {
     }
 
     private fun readLocalAdminBackupMetaIfSignedIn(): CloudBackupMetadata? {
-        if (!localPrefs.getBoolean(KEY_LOCAL_ADMIN_SIGNED_IN, false)) return null
+        if (!BuildConfig.DEBUG || !localPrefs.getBoolean(KEY_LOCAL_ADMIN_SIGNED_IN, false)) return null
         val file = localAdminBackupFile()
         if (!file.isFile) return null
         val updatedAt = localPrefs.getLong(KEY_LOCAL_BACKUP_UPDATED_AT, 0L)
@@ -198,8 +200,8 @@ class CloudAccountManager(context: Context) {
     }
 
     suspend fun login(email: String, password: String): Result<CloudAccountUser> {
-        if (AuthValidator.isAdminUsername(email)) {
-            if (!AuthValidator.isAdminCredentials(email, password)) {
+        if (AuthValidator.isAdminUsername(email, allowLocalAdmin = BuildConfig.DEBUG)) {
+            if (!AuthValidator.isAdminCredentials(email, password, allowLocalAdmin = BuildConfig.DEBUG)) {
                 return Result.failure(IllegalArgumentException("Invalid credential"))
             }
             localPrefs.edit().putBoolean(KEY_LOCAL_ADMIN_SIGNED_IN, true).apply()
@@ -258,15 +260,67 @@ class CloudAccountManager(context: Context) {
         )
     }
 
+    /**
+     * Permanently deletes the signed-in user's cloud backup document and Firebase Auth account
+     * (required by Google Play account deletion policy). Local device data remains untouched.
+     */
+    suspend fun deleteAccountAndCloudData(): Result<Unit> {
+        val user = readCurrentUser()
+            ?: return Result.failure(IllegalStateException("No account is currently signed in."))
+        _state.value = _state.value.copy(isBusy = true)
+        if (BuildConfig.DEBUG && user.uid == LOCAL_ADMIN_UID) {
+            return try {
+                withContext(Dispatchers.IO) {
+                    localAdminBackupFile().delete()
+                }
+                localPrefs.edit().clear().apply()
+                _state.value = _state.value.copy(user = null, lastBackup = null, isBusy = false)
+                Result.success(Unit)
+            } catch (e: Exception) {
+                _state.value = _state.value.copy(isBusy = false)
+                Result.failure(e)
+            }
+        }
+
+        val auth = authOrNull()
+        val fbUser = auth?.currentUser
+            ?: run {
+                _state.value = _state.value.copy(isBusy = false)
+                return Result.failure(IllegalStateException(FIREBASE_NOT_CONFIGURED_MSG))
+            }
+        return try {
+            firestoreOrNull()?.let { db ->
+                runCatching {
+                    db.collection(COLLECTION_USERS)
+                        .document(fbUser.uid)
+                        .collection(COLLECTION_BACKUPS)
+                        .document(DOC_LATEST)
+                        .delete()
+                        .await()
+                }
+            }
+            fbUser.delete().await()
+            localPrefs.edit().putBoolean(KEY_LOCAL_ADMIN_SIGNED_IN, false).apply()
+            _state.value = _state.value.copy(user = null, lastBackup = null, isBusy = false)
+            Result.success(Unit)
+        } catch (e: Exception) {
+            _state.value = _state.value.copy(isBusy = false)
+            Result.failure(e)
+        }
+    }
+
     suspend fun uploadBackup(jsonPayload: String, snapshot: BackupSnapshot): Result<CloudBackupMetadata> {
         val user = readCurrentUser()
             ?: return Result.failure(IllegalStateException("Please sign in before backing up."))
-        if (user.uid == LOCAL_ADMIN_UID) {
+        if (BuildConfig.DEBUG && user.uid == LOCAL_ADMIN_UID) {
             _state.value = _state.value.copy(isBusy = true)
             return try {
                 val nowMillis = System.currentTimeMillis()
+                val compressed = withContext(Dispatchers.Default) {
+                    BackupCompression.compressToBase64(jsonPayload)
+                }
                 withContext(Dispatchers.IO) {
-                    localAdminBackupFile().writeText(jsonPayload, Charsets.UTF_8)
+                    localAdminBackupFile().writeText(compressed, Charsets.UTF_8)
                 }
                 localPrefs.edit()
                     .putLong(KEY_LOCAL_BACKUP_UPDATED_AT, nowMillis)
@@ -292,9 +346,19 @@ class CloudAccountManager(context: Context) {
             ?: return Result.failure(IllegalStateException(FIREBASE_NOT_CONFIGURED_MSG))
         _state.value = _state.value.copy(isBusy = true)
         return try {
+            val compressedPayload = withContext(Dispatchers.Default) {
+                BackupCompression.compressToBase64(jsonPayload)
+            }
+            if (compressedPayload.toByteArray(Charsets.UTF_8).size > BackupCompression.MAX_CLOUD_PAYLOAD_BYTES) {
+                _state.value = _state.value.copy(isBusy = false)
+                return Result.failure(
+                    IllegalStateException("Backup exceeds cloud document limit (900 KB compressed). Use local JSON export.")
+                )
+            }
             val nowMillis = System.currentTimeMillis()
             val data = hashMapOf(
-                FIELD_PAYLOAD_JSON to jsonPayload,
+                FIELD_PAYLOAD_GZIP_B64 to compressedPayload,
+                FIELD_COMPRESSION to "gzip",
                 FIELD_UPDATED_AT to nowMillis,
                 FIELD_TX_COUNT to snapshot.transactions.size.toLong(),
                 FIELD_WALLET_COUNT to snapshot.wallets.size.toLong(),
@@ -325,7 +389,7 @@ class CloudAccountManager(context: Context) {
     suspend fun downloadBackup(): Result<BackupSnapshot> {
         val user = readCurrentUser()
             ?: return Result.failure(IllegalStateException("Please sign in to restore your backup."))
-        if (user.uid == LOCAL_ADMIN_UID) {
+        if (BuildConfig.DEBUG && user.uid == LOCAL_ADMIN_UID) {
             _state.value = _state.value.copy(isBusy = true)
             return try {
                 val file = localAdminBackupFile()
@@ -333,11 +397,16 @@ class CloudAccountManager(context: Context) {
                     _state.value = _state.value.copy(isBusy = false)
                     return Result.failure(IllegalStateException("No backup saved for admin account yet."))
                 }
-                val rawJson = withContext(Dispatchers.IO) {
+                val rawStored = withContext(Dispatchers.IO) {
                     file.readText(Charsets.UTF_8)
                 }
                 val snapshot = withContext(Dispatchers.Default) {
-                    BackupJsonCodec.decode(rawJson)
+                    val json = if (rawStored.trimStart().startsWith("{")) {
+                        rawStored
+                    } else {
+                        BackupCompression.decompressFromBase64(rawStored)
+                    }
+                    BackupJsonCodec.decode(json)
                 }
                 _state.value = _state.value.copy(
                     lastBackup = readLocalAdminBackupMetaIfSignedIn(),
@@ -364,8 +433,18 @@ class CloudAccountManager(context: Context) {
                 _state.value = _state.value.copy(isBusy = false)
                 return Result.failure(IllegalStateException("No cloud backup found for this account yet."))
             }
-            val rawJson = doc.getString(FIELD_PAYLOAD_JSON)
-                ?: return Result.failure(IllegalStateException("Cloud backup is empty or corrupted."))
+            val compressedB64 = doc.getString(FIELD_PAYLOAD_GZIP_B64)
+            val legacyJson = doc.getString(FIELD_PAYLOAD_JSON)
+            val rawJson = when {
+                !compressedB64.isNullOrBlank() -> withContext(Dispatchers.Default) {
+                    BackupCompression.decompressFromBase64(compressedB64)
+                }
+                !legacyJson.isNullOrBlank() -> legacyJson
+                else -> {
+                    _state.value = _state.value.copy(isBusy = false)
+                    return Result.failure(IllegalStateException("Cloud backup is empty or corrupted."))
+                }
+            }
             val snapshot = withContext(Dispatchers.Default) {
                 BackupJsonCodec.decode(rawJson)
             }
@@ -401,6 +480,8 @@ class CloudAccountManager(context: Context) {
         private const val COLLECTION_BACKUPS = "backups"
         private const val DOC_LATEST = "latest"
         private const val FIELD_PAYLOAD_JSON = "payloadJson"
+        private const val FIELD_PAYLOAD_GZIP_B64 = "payloadGzipBase64"
+        private const val FIELD_COMPRESSION = "compression"
         private const val FIELD_UPDATED_AT = "updatedAtMillis"
         private const val FIELD_TX_COUNT = "transactionCount"
         private const val FIELD_WALLET_COUNT = "walletCount"

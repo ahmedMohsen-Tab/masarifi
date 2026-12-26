@@ -225,7 +225,13 @@ data class AppStrings(
     val guestReassuranceHint: String,
     val alreadyHaveAccountPrompt: String,
     val newHerePrompt: String,
-    val cloudSetupLinkLabel: String
+    val cloudSetupLinkLabel: String,
+    val deleteAccountButton: String,
+    val deleteAccountConfirmTitle: String,
+    val deleteAccountConfirmMessage: String,
+    val cloudBackupFoundTitle: String,
+    val restoreNowButton: String,
+    val notNowButton: String
 ) {
     fun localizeType(type: TransactionType): String = when (type) {
         TransactionType.INCOME -> income
@@ -478,7 +484,13 @@ val EnglishStrings = AppStrings(
     guestReassuranceHint = "Your data stays safely on this phone. You can sign in anytime from Settings.",
     alreadyHaveAccountPrompt = "Already have an account?",
     newHerePrompt = "New to Masarifi?",
-    cloudSetupLinkLabel = "Firebase Cloud Setup Guide"
+    cloudSetupLinkLabel = "Firebase Cloud Setup Guide",
+    deleteAccountButton = "Delete Account & Cloud Data",
+    deleteAccountConfirmTitle = "Delete Account?",
+    deleteAccountConfirmMessage = "This permanently deletes your cloud account and saved cloud backups. Your local transactions on this phone will remain safe.",
+    cloudBackupFoundTitle = "Cloud Backup Found",
+    restoreNowButton = "Restore Now",
+    notNowButton = "Not Now"
 )
 
 val ArabicStrings = AppStrings(
@@ -694,7 +706,13 @@ val ArabicStrings = AppStrings(
     guestReassuranceHint = "بياناتك محفوظة بأمان على هاتفك. يمكنك تسجيل الدخول لاحقاً من الإعدادات.",
     alreadyHaveAccountPrompt = "لديك حساب بالفعل؟",
     newHerePrompt = "مستخدم جديد لمصاريفي؟",
-    cloudSetupLinkLabel = "دليل تفعيل Firebase السحابي"
+    cloudSetupLinkLabel = "دليل تفعيل Firebase السحابي",
+    deleteAccountButton = "حذف الحساب والنسخ السحابية",
+    deleteAccountConfirmTitle = "تأكيد حذف الحساب؟",
+    deleteAccountConfirmMessage = "سيتم حذف حسابك ونسخك الاحتياطية على السحابة نهائياً. ستبقى بياناتك المحلية على هذا الهاتف بأمان.",
+    cloudBackupFoundTitle = "تم العثور على نسخة سحابية",
+    restoreNowButton = "استعادة الآن",
+    notNowButton = "ليس الآن"
 )
 
 fun stringsFor(language: AppLanguage): AppStrings = when (language) {

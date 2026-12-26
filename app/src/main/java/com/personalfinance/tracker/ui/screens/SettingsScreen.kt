@@ -19,7 +19,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -37,6 +39,10 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.foundation.layout.size
 import com.personalfinance.tracker.data.cloud.CloudAccountState
 import java.time.Instant
@@ -79,12 +85,14 @@ fun SettingsScreen(
     onBackupToCloud: suspend () -> Result<String>,
     onRestoreFromCloud: () -> Unit,
     onSignOut: () -> Unit,
+    onDeleteAccount: suspend () -> Result<Unit>,
     onNavigateBack: () -> Unit
 ) {
     val strings = LocalAppStrings.current
     val context = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
     val coroutineScope = rememberCoroutineScope()
+    var showDeleteAccountDialog by rememberSaveable { mutableStateOf(false) }
 
     val requestNotificationPermission = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
@@ -247,6 +255,17 @@ fun SettingsScreen(
                             ) {
                                 Text(strings.signOutButton)
                             }
+                        }
+
+                        TextButton(
+                            enabled = !cloudState.isBusy,
+                            onClick = { showDeleteAccountDialog = true },
+                            colors = ButtonDefaults.textButtonColors(
+                                contentColor = MaterialTheme.colorScheme.error
+                            ),
+                            modifier = Modifier.align(Alignment.End)
+                        ) {
+                            Text(strings.deleteAccountButton)
                         }
                     } else {
                         Text(
@@ -533,6 +552,56 @@ fun SettingsScreen(
 
             Spacer(modifier = Modifier.height(16.dp))
         }
+    }
+
+    if (showDeleteAccountDialog) {
+        AlertDialog(
+            onDismissRequest = { showDeleteAccountDialog = false },
+            title = { Text(strings.deleteAccountConfirmTitle) },
+            text = { Text(strings.deleteAccountConfirmMessage) },
+            confirmButton = {
+                Button(
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.error
+                    ),
+                    onClick = {
+                        showDeleteAccountDialog = false
+                        coroutineScope.launch {
+                            val result = onDeleteAccount()
+                            val msg = result.fold(
+                                onSuccess = {
+                                    if (strings.isArabic) {
+                                        "تم حذف الحساب والنسخ السحابية"
+                                    } else {
+                                        "Account and cloud backups deleted"
+                                    }
+                                },
+                                onFailure = { err ->
+                                    val raw = err.localizedMessage.orEmpty()
+                                    if (raw.contains("recent", ignoreCase = true)) {
+                                        if (strings.isArabic) {
+                                            "للأمان، سجّل الخروج ثم ادخل مجدداً وأعد محاولة الحذف"
+                                        } else {
+                                            "For security, please sign out, sign back in, and try deleting again."
+                                        }
+                                    } else {
+                                        raw.ifBlank { "Unable to delete account" }
+                                    }
+                                }
+                            )
+                            snackbarHostState.showSnackbar(msg)
+                        }
+                    }
+                ) {
+                    Text(strings.delete)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDeleteAccountDialog = false }) {
+                    Text(strings.cancel)
+                }
+            }
+        )
     }
 }
 

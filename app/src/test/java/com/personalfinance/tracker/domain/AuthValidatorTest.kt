@@ -47,11 +47,16 @@ class AuthValidatorTest {
     }
 
     @Test
-    fun adminCredentials_matchAdminUsernameAndPassword() {
-        assertTrue(AuthValidator.isValidLoginIdentifier("admin"))
-        assertTrue(AuthValidator.isValidLoginIdentifier("  ADMIN "))
-        assertTrue(AuthValidator.isAdminCredentials("admin", "admin"))
-        assertFalse(AuthValidator.isAdminCredentials("admin", "wrong"))
-        assertFalse(AuthValidator.isAdminCredentials("user", "admin"))
+    fun adminCredentials_onlyAllowedInDebugMode_andRejectedInReleaseMode() {
+        assertTrue(AuthValidator.isValidLoginIdentifier("admin", allowLocalAdmin = true))
+        assertTrue(AuthValidator.isValidLoginIdentifier("  ADMIN ", allowLocalAdmin = true))
+        assertTrue(AuthValidator.isAdminCredentials("admin", "admin", allowLocalAdmin = true))
+        assertFalse(AuthValidator.isAdminCredentials("admin", "wrong", allowLocalAdmin = true))
+        assertFalse(AuthValidator.isAdminCredentials("user", "admin", allowLocalAdmin = true))
+
+        // Strictly disabled when allowLocalAdmin = false (release builds)
+        assertFalse(AuthValidator.isValidLoginIdentifier("admin", allowLocalAdmin = false))
+        assertFalse(AuthValidator.isAdminCredentials("admin", "admin", allowLocalAdmin = false))
+        assertTrue(AuthValidator.isValidLoginIdentifier("user@example.com", allowLocalAdmin = false))
     }
 }

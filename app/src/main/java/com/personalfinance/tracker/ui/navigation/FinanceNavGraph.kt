@@ -68,6 +68,8 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.personalfinance.tracker.data.cloud.CloudAccountManager
+import com.personalfinance.tracker.data.cloud.CloudBackupMetadata
+import com.personalfinance.tracker.data.local.ReceiptStorage
 import com.personalfinance.tracker.data.repository.SettingsRepository
 import com.personalfinance.tracker.domain.model.AppSettings
 import com.personalfinance.tracker.domain.model.BackupSnapshot
@@ -94,7 +96,10 @@ import com.personalfinance.tracker.widget.MasarifiWidgetProvider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.time.Instant
 import java.time.LocalDate
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 
 private enum class HomeTab(
     val label: String,
@@ -157,6 +162,15 @@ fun FinanceNavGraph(
     var showDataDialog by rememberSaveable { mutableStateOf(false) }
     var exportAllTime by rememberSaveable { mutableStateOf(false) }
     var pendingRestoreSnapshot by remember { mutableStateOf<BackupSnapshot?>(null) }
+    var postLoginBackupPrompt by remember { mutableStateOf<CloudBackupMetadata?>(null) }
+
+    // Clean up orphaned receipt images older than 5 minutes on startup so drafts/Undo stay safe.
+    LaunchedEffect(Unit) {
+        withContext(Dispatchers.IO) {
+            val referenced = viewModel.getReferencedReceiptPaths()
+            ReceiptStorage.cleanupOrphanedFiles(context, referenced)
+        }
+    }
 
     val performCloudBackup: suspend () -> Result<String> = {
         val (jsonText, snapshot) = viewModel.buildJsonBackup()
@@ -421,6 +435,10 @@ fun FinanceNavGraph(
                 onLogin = { email, password ->
                     cloudAccountManager.login(email, password).map {
                         settingsRepository.setAuthOnboardingCompleted(true)
+                        val foundBackup = cloudAccountManager.state.value.lastBackup
+                        if (foundBackup != null && foundBackup.transactionCount > 0) {
+                            postLoginBackupPrompt = foundBackup
+                        }
                         navController.navigate(HOME_ROUTE) {
                             popUpTo(AUTH_ONBOARDING_ROUTE) { inclusive = true }
                         }
@@ -464,6 +482,10 @@ fun FinanceNavGraph(
                 onLogin = { email, password ->
                     cloudAccountManager.login(email, password).map {
                         settingsRepository.setAuthOnboardingCompleted(true)
+                        val foundBackup = cloudAccountManager.state.value.lastBackup
+                        if (foundBackup != null && foundBackup.transactionCount > 0) {
+                            postLoginBackupPrompt = foundBackup
+                        }
                         navController.popBackStack()
                     }
                 },
@@ -717,6 +739,7 @@ fun FinanceNavGraph(
                     triggerCloudRestore()
                 },
                 onSignOut = cloudAccountManager::signOut,
+                onDeleteAccount = cloudAccountManager::deleteAccountAndCloudData,
                 onNavigateBack = { navController.popBackStack() }
             )
         }
@@ -953,6 +976,14 @@ fun FinanceNavGraph(
                             pendingRestoreSnapshot = null
                             coroutineScope.launch {
                                 viewModel.restoreJsonBackup(snapshot, replaceExisting = true)
+                                withContext(Dispatchers.IO) {
+                                    val referenced = viewModel.getReferencedReceiptPaths()
+                                    ReceiptStorage.cleanupOrphanedFiles(
+                                        context = context,
+                                        referencedPaths = referenced,
+                                        minAgeMillis = 0L
+                                    )
+                                }
                                 snackbarHostState.showSnackbar(
                                     if (strings.isArabic) {
                                         "تمت استعادة ${snapshot.transactions.size} معاملة بنجاح"
@@ -975,6 +1006,47 @@ fun FinanceNavGraph(
             dismissButton = {
                 TextButton(onClick = { pendingRestoreSnapshot = null }) {
                     Text(strings.cancel)
+                }
+            }
+        )
+    }
+
+    postLoginBackupPrompt?.let { meta ->
+        val promptDateFormatter = remember(strings.locale) {
+            DateTimeFormatter.ofPattern("MMM d, yyyy • hh:mm a", strings.locale)
+        }
+        val formattedTime = if (meta.updatedAtMillis > 0L) {
+            Instant.ofEpochMilli(meta.updatedAtMillis)
+                .atZone(ZoneId.systemDefault())
+                .format(promptDateFormatter)
+        } else {
+            ""
+        }
+        AlertDialog(
+            onDismissRequest = { postLoginBackupPrompt = null },
+            title = { Text(strings.cloudBackupFoundTitle) },
+            text = {
+                Text(
+                    text = if (strings.isArabic) {
+                        "تم العثور على نسخة احتياطية سحابية تحتوي على ${meta.transactionCount} معاملة${if (formattedTime.isNotEmpty()) " ($formattedTime)" else ""}. هل تريد استعادتها الآن؟"
+                    } else {
+                        "Found a cloud backup with ${meta.transactionCount} transactions${if (formattedTime.isNotEmpty()) " saved on $formattedTime" else ""}. Would you like to restore it now?"
+                    }
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        postLoginBackupPrompt = null
+                        triggerCloudRestore()
+                    }
+                ) {
+                    Text(strings.restoreNowButton)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { postLoginBackupPrompt = null }) {
+                    Text(strings.notNowButton)
                 }
             }
         )
