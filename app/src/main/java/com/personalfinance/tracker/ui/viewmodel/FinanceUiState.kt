@@ -4,10 +4,12 @@ import androidx.compose.runtime.Immutable
 import com.personalfinance.tracker.domain.model.BudgetProgress
 import com.personalfinance.tracker.domain.model.BudgetStatus
 import com.personalfinance.tracker.domain.model.CategoryItem
+import com.personalfinance.tracker.domain.model.DebtRecord
 import com.personalfinance.tracker.domain.model.MonthComparison
 import com.personalfinance.tracker.domain.model.MonthlySummary
 import com.personalfinance.tracker.domain.model.MonthlyTrendPoint
 import com.personalfinance.tracker.domain.model.RecurringItem
+import com.personalfinance.tracker.domain.model.SavingsGoal
 import com.personalfinance.tracker.domain.model.Transaction
 import com.personalfinance.tracker.domain.model.TransactionType
 import com.personalfinance.tracker.domain.model.Wallet
@@ -34,6 +36,11 @@ data class FinanceUiState(
     val customCategories: List<CategoryItem> = emptyList(),
     val recurringItems: List<RecurringItem> = emptyList(),
     val pendingRecurringItems: List<RecurringItem> = emptyList(),
+    val savingsGoals: List<SavingsGoal> = emptyList(),
+    val debts: List<DebtRecord> = emptyList(),
+    val totalGoalsSavedMinor: Long = 0L,
+    val totalOwedToMeMinor: Long = 0L,
+    val totalIOweMinor: Long = 0L,
     val sixMonthTrend: List<MonthlyTrendPoint> = emptyList(),
     val monthlyTransactions: List<Transaction> = emptyList(),
     val recentTransactions: List<Transaction> = emptyList(),

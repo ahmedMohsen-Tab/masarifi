@@ -13,9 +13,11 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         BudgetEntity::class,
         WalletEntity::class,
         CustomCategoryEntity::class,
-        RecurringItemEntity::class
+        RecurringItemEntity::class,
+        SavingsGoalEntity::class,
+        DebtEntity::class
     ],
-    version = 2,
+    version = 3,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -24,6 +26,8 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun walletDao(): WalletDao
     abstract fun customCategoryDao(): CustomCategoryDao
     abstract fun recurringItemDao(): RecurringItemDao
+    abstract fun savingsGoalDao(): SavingsGoalDao
+    abstract fun debtDao(): DebtDao
 
     companion object {
         @Volatile
@@ -88,6 +92,38 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_2_3: Migration = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `savings_goals` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `name` TEXT NOT NULL,
+                        `targetMinorUnits` INTEGER NOT NULL,
+                        `savedMinorUnits` INTEGER NOT NULL,
+                        `colorArgb` INTEGER NOT NULL,
+                        `targetDateEpochDay` INTEGER
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `debts` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `personName` TEXT NOT NULL,
+                        `direction` TEXT NOT NULL,
+                        `totalMinorUnits` INTEGER NOT NULL,
+                        `paidMinorUnits` INTEGER NOT NULL,
+                        `walletId` INTEGER NOT NULL,
+                        `dueDateEpochDay` INTEGER,
+                        `note` TEXT NOT NULL,
+                        `isSettled` INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+            }
+        }
+
         fun getInstance(context: Context): AppDatabase {
             return INSTANCE ?: synchronized(this) {
                 INSTANCE ?: Room.databaseBuilder(
@@ -95,7 +131,7 @@ abstract class AppDatabase : RoomDatabase() {
                     AppDatabase::class.java,
                     "personal_finance_tracker.db"
                 )
-                    .addMigrations(MIGRATION_1_2)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                     .addCallback(object : Callback() {
                         override fun onCreate(db: SupportSQLiteDatabase) {
                             super.onCreate(db)

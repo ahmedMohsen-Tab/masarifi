@@ -79,6 +79,7 @@ import com.personalfinance.tracker.ui.i18n.LocalCurrencyCode
 import com.personalfinance.tracker.ui.screens.AddEditTransactionScreen
 import com.personalfinance.tracker.ui.screens.BudgetScreen
 import com.personalfinance.tracker.ui.screens.DashboardScreen
+import com.personalfinance.tracker.ui.screens.PlansScreen
 import com.personalfinance.tracker.ui.screens.SettingsScreen
 import com.personalfinance.tracker.ui.screens.TransactionsScreen
 import com.personalfinance.tracker.ui.viewmodel.FinanceViewModel
@@ -94,7 +95,8 @@ private enum class HomeTab(
 ) {
     DASHBOARD("Dashboard", "Masarifi", AppIcons.Dashboard),
     HISTORY("History", "Transactions", AppIcons.Receipt),
-    BUDGET("Budget", "Budget & Plans", AppIcons.Wallet)
+    BUDGET("Budget", "Monthly Budget", AppIcons.Wallet),
+    PLANS("Plans", "Goals & Debts", AppIcons.Flag)
 }
 
 private const val HOME_ROUTE = "home"
@@ -134,6 +136,7 @@ fun FinanceNavGraph(
     val dashboardListState = rememberLazyListState()
     val historyListState = rememberLazyListState()
     val budgetListState = rememberLazyListState()
+    val plansListState = rememberLazyListState()
 
     val createCsvLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("text/csv")
@@ -320,6 +323,7 @@ fun FinanceNavGraph(
                 HomeTab.DASHBOARD -> strings.appTitle
                 HomeTab.HISTORY -> strings.titleTransactions
                 HomeTab.BUDGET -> strings.titleBudgetPlans
+                HomeTab.PLANS -> strings.titleMoneyPlanning
             }
 
             Scaffold(
@@ -355,13 +359,15 @@ fun FinanceNavGraph(
                                 }
                             }
                         )
-                        MonthSwitcherBar(
-                            selectedMonth = uiState.selectedMonth,
-                            onPreviousMonth = viewModel::previousMonth,
-                            onNextMonth = viewModel::nextMonth,
-                            onResetToCurrentMonth = viewModel::resetToCurrentMonth,
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
-                        )
+                        if (currentTab != HomeTab.PLANS) {
+                            MonthSwitcherBar(
+                                selectedMonth = uiState.selectedMonth,
+                                onPreviousMonth = viewModel::previousMonth,
+                                onNextMonth = viewModel::nextMonth,
+                                onResetToCurrentMonth = viewModel::resetToCurrentMonth,
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
+                            )
+                        }
                     }
                 },
                 snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
@@ -373,6 +379,7 @@ fun FinanceNavGraph(
                                 HomeTab.DASHBOARD -> strings.tabDashboard
                                 HomeTab.HISTORY -> strings.tabHistory
                                 HomeTab.BUDGET -> strings.tabBudget
+                                HomeTab.PLANS -> strings.tabPlans
                             }
                             NavigationBarItem(
                                 selected = isSelected,
@@ -383,6 +390,7 @@ fun FinanceNavGraph(
                                                 HomeTab.DASHBOARD -> dashboardListState.animateScrollToItem(0)
                                                 HomeTab.HISTORY -> historyListState.animateScrollToItem(0)
                                                 HomeTab.BUDGET -> budgetListState.animateScrollToItem(0)
+                                                HomeTab.PLANS -> plansListState.animateScrollToItem(0)
                                             }
                                         }
                                     } else {
@@ -408,7 +416,7 @@ fun FinanceNavGraph(
             ) { innerPadding ->
                 HorizontalPager(
                     state = pagerState,
-                    beyondViewportPageCount = 2,
+                    beyondViewportPageCount = 3,
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(innerPadding)
@@ -456,6 +464,18 @@ fun FinanceNavGraph(
                             onDeleteRecurringItem = viewModel::deleteRecurringItem,
                             onLogRecurringItem = viewModel::logRecurringForSelectedMonth,
                             listState = budgetListState
+                        )
+
+                        HomeTab.PLANS -> PlansScreen(
+                            uiState = uiState,
+                            onSaveGoal = viewModel::saveSavingsGoal,
+                            onDeleteGoal = viewModel::deleteSavingsGoal,
+                            onContributeGoal = viewModel::contributeToSavingsGoal,
+                            onSaveDebt = viewModel::saveDebt,
+                            onDeleteDebt = viewModel::deleteDebt,
+                            onRecordDebtPayment = viewModel::recordDebtPayment,
+                            onMarkDebtPaid = viewModel::markDebtPaid,
+                            listState = plansListState
                         )
                     }
                 }

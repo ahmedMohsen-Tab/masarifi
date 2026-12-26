@@ -4,7 +4,10 @@ import com.personalfinance.tracker.domain.model.BackupSnapshot
 import com.personalfinance.tracker.domain.model.Category
 import com.personalfinance.tracker.domain.model.CategoryItem
 import com.personalfinance.tracker.domain.model.CategoryScope
+import com.personalfinance.tracker.domain.model.DebtDirection
+import com.personalfinance.tracker.domain.model.DebtRecord
 import com.personalfinance.tracker.domain.model.RecurringItem
+import com.personalfinance.tracker.domain.model.SavingsGoal
 import com.personalfinance.tracker.domain.model.Transaction
 import com.personalfinance.tracker.domain.model.TransactionType
 import com.personalfinance.tracker.domain.model.Wallet
@@ -86,6 +89,47 @@ object BackupJsonCodec {
                 sb.appendLine("      \"note\": \"${escapeJson(r.note)}\",")
                 val lastLoggedJson = r.lastLoggedYearMonth?.let { "\"${escapeJson(it)}\"" } ?: "null"
                 sb.appendLine("      \"lastLoggedYearMonth\": $lastLoggedJson")
+                sb.appendLine("    }$comma")
+            }
+            sb.appendLine("  ],")
+        } else {
+            sb.appendLine("],")
+        }
+
+        sb.append("  \"savingsGoals\": [")
+        if (snapshot.savingsGoals.isNotEmpty()) {
+            sb.appendLine()
+            snapshot.savingsGoals.forEachIndexed { index, g ->
+                val comma = if (index < snapshot.savingsGoals.lastIndex) "," else ""
+                sb.appendLine("    {")
+                sb.appendLine("      \"name\": \"${escapeJson(g.name)}\",")
+                sb.appendLine("      \"targetMinorUnits\": ${g.targetMinorUnits},")
+                sb.appendLine("      \"savedMinorUnits\": ${g.savedMinorUnits},")
+                sb.appendLine("      \"colorArgb\": ${g.colorArgb},")
+                val targetDateJson = g.targetDate?.toEpochDay()?.toString() ?: "null"
+                sb.appendLine("      \"targetDateEpochDay\": $targetDateJson")
+                sb.appendLine("    }$comma")
+            }
+            sb.appendLine("  ],")
+        } else {
+            sb.appendLine("],")
+        }
+
+        sb.append("  \"debts\": [")
+        if (snapshot.debts.isNotEmpty()) {
+            sb.appendLine()
+            snapshot.debts.forEachIndexed { index, d ->
+                val comma = if (index < snapshot.debts.lastIndex) "," else ""
+                sb.appendLine("    {")
+                sb.appendLine("      \"personName\": \"${escapeJson(d.personName)}\",")
+                sb.appendLine("      \"direction\": \"${d.direction.name}\",")
+                sb.appendLine("      \"totalMinorUnits\": ${d.totalMinorUnits},")
+                sb.appendLine("      \"paidMinorUnits\": ${d.paidMinorUnits},")
+                sb.appendLine("      \"walletId\": ${d.walletId},")
+                val dueDateJson = d.dueDate?.toEpochDay()?.toString() ?: "null"
+                sb.appendLine("      \"dueDateEpochDay\": $dueDateJson,")
+                sb.appendLine("      \"note\": \"${escapeJson(d.note)}\",")
+                sb.appendLine("      \"isSettled\": ${d.isSettled}")
                 sb.appendLine("    }$comma")
             }
             sb.appendLine("  ],")
@@ -249,6 +293,64 @@ object BackupJsonCodec {
             )
         }
 
+        val savingsGoals = mutableListOf<SavingsGoal>()
+        @Suppress("UNCHECKED_CAST")
+        val rawGoals = root["savingsGoals"] as? List<Any?>
+        if (rawGoals != null) {
+            for (item in rawGoals) {
+                @Suppress("UNCHECKED_CAST")
+                val obj = item as? Map<String, Any?> ?: continue
+                val name = (obj["name"] as? String)?.trim() ?: continue
+                val target = obj["targetMinorUnits"] as? Long ?: continue
+                if (name.isEmpty() || target <= 0L) continue
+                val saved = (obj["savedMinorUnits"] as? Long ?: 0L).coerceAtLeast(0L)
+                val color = obj["colorArgb"] as? Long ?: 0xFF0D6E6E
+                val targetEpoch = obj["targetDateEpochDay"] as? Long
+                savingsGoals.add(
+                    SavingsGoal(
+                        id = 0L,
+                        name = name,
+                        targetMinorUnits = target,
+                        savedMinorUnits = saved,
+                        colorArgb = color,
+                        targetDate = targetEpoch?.let { LocalDate.ofEpochDay(it) }
+                    )
+                )
+            }
+        }
+
+        val debts = mutableListOf<DebtRecord>()
+        @Suppress("UNCHECKED_CAST")
+        val rawDebts = root["debts"] as? List<Any?>
+        if (rawDebts != null) {
+            for (item in rawDebts) {
+                @Suppress("UNCHECKED_CAST")
+                val obj = item as? Map<String, Any?> ?: continue
+                val person = (obj["personName"] as? String)?.trim() ?: continue
+                val total = obj["totalMinorUnits"] as? Long ?: continue
+                if (person.isEmpty() || total <= 0L) continue
+                val direction = DebtDirection.fromNameOrDefault(obj["direction"] as? String ?: "I_OWE")
+                val paid = (obj["paidMinorUnits"] as? Long ?: 0L).coerceAtLeast(0L)
+                val walletId = obj["walletId"] as? Long ?: Wallet.DEFAULT_WALLET_ID
+                val dueEpoch = obj["dueDateEpochDay"] as? Long
+                val note = (obj["note"] as? String ?: "").take(120)
+                val settled = obj["isSettled"] as? Boolean ?: (paid >= total)
+                debts.add(
+                    DebtRecord(
+                        id = 0L,
+                        personName = person,
+                        direction = direction,
+                        totalMinorUnits = total,
+                        paidMinorUnits = paid,
+                        walletId = walletId,
+                        dueDate = dueEpoch?.let { LocalDate.ofEpochDay(it) },
+                        note = note,
+                        isSettled = settled
+                    )
+                )
+            }
+        }
+
         return BackupSnapshot(
             schemaVersion = schemaVersion,
             exportedAtIso = exportedAt,
@@ -257,7 +359,9 @@ object BackupJsonCodec {
             budgets = budgets,
             wallets = wallets,
             customCategories = customCategories,
-            recurringItems = recurringItems
+            recurringItems = recurringItems,
+            savingsGoals = savingsGoals,
+            debts = debts
         )
     }
 

@@ -12,7 +12,10 @@ An offline-first Android app built with Kotlin, Jetpack Compose (Material 3), an
 - **Fast Add / Edit Flow:** Expense/Income/Transfer toggle, exact decimal EGP input, quick-add amount chips (`+20`, `+50`, `+100`, `+200`, `+500`), wallet & category chips, date picker, and optional notes.
 - **Transactions History:** Date-grouped list, search, type/wallet/category filters with 1-tap clear, swipe-to-delete with **Undo**, and 1-tap duplicate for today.
 - **Monthly Budget Tracker:** Overall monthly spending cap plus optional per-category limits (built-in & custom) with **80%** warning and **100%** over-limit visual indicators and instant post-save alerts.
-- **Seamless Navigation:** Swipe left/right between Dashboard, History, and Budget (`HorizontalPager`) with a stationary month switcher.
+- **Money Planning (Goals & Debts Tab):**
+  - **Savings Goals:** Create savings targets with colors and target dates, deposit from any wallet (with optional wallet deduction), and track exact progress bars.
+  - **Debts & Loans Tracker:** Track **Owed to me** vs **I owe** balances, record partial payments, and use 1-tap **Mark Paid** to automatically log the settlement transaction into your chosen wallet.
+- **Seamless Navigation:** Swipe left/right between Dashboard, History, Budget, and Plans (`HorizontalPager`).
 - **Localization, Privacy & Settings:**
   - **Arabic + English Switch:** Instant English / العربية UI toggle with full right-to-left (RTL) layout.
   - **Multi-Currency Support:** Switch display currency anytime between `EGP`, `USD`, `EUR`, and `SAR`.

@@ -21,7 +21,9 @@ class FinanceApp : Application() {
             budgetDao = database.budgetDao(),
             walletDao = database.walletDao(),
             customCategoryDao = database.customCategoryDao(),
-            recurringItemDao = database.recurringItemDao()
+            recurringItemDao = database.recurringItemDao(),
+            savingsGoalDao = database.savingsGoalDao(),
+            debtDao = database.debtDao()
         )
     }
 }

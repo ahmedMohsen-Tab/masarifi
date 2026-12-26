@@ -5,7 +5,9 @@ import com.personalfinance.tracker.data.local.AppDatabase
 import com.personalfinance.tracker.data.local.BudgetDao
 import com.personalfinance.tracker.data.local.BudgetEntity
 import com.personalfinance.tracker.data.local.CustomCategoryDao
+import com.personalfinance.tracker.data.local.DebtDao
 import com.personalfinance.tracker.data.local.RecurringItemDao
+import com.personalfinance.tracker.data.local.SavingsGoalDao
 import com.personalfinance.tracker.data.local.TransactionDao
 import com.personalfinance.tracker.data.local.WalletDao
 import com.personalfinance.tracker.data.local.toCustomEntity
@@ -14,11 +16,16 @@ import com.personalfinance.tracker.data.local.toEntity
 import com.personalfinance.tracker.domain.model.BackupSnapshot
 import com.personalfinance.tracker.domain.model.Category
 import com.personalfinance.tracker.domain.model.CategoryItem
+import com.personalfinance.tracker.domain.model.DebtDirection
+import com.personalfinance.tracker.domain.model.DebtRecord
 import com.personalfinance.tracker.domain.model.RecurringItem
+import com.personalfinance.tracker.domain.model.SavingsGoal
 import com.personalfinance.tracker.domain.model.Transaction
+import com.personalfinance.tracker.domain.model.TransactionType
 import com.personalfinance.tracker.domain.model.Wallet
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import java.time.LocalDate
 import java.time.YearMonth
 
 class FinanceRepository(
@@ -27,7 +34,9 @@ class FinanceRepository(
     private val budgetDao: BudgetDao,
     private val walletDao: WalletDao,
     private val customCategoryDao: CustomCategoryDao,
-    private val recurringItemDao: RecurringItemDao
+    private val recurringItemDao: RecurringItemDao,
+    private val savingsGoalDao: SavingsGoalDao,
+    private val debtDao: DebtDao
 ) {
     fun observeTransactionsForMonth(yearMonth: YearMonth): Flow<List<Transaction>> {
         val startDay = yearMonth.atDay(1).toEpochDay()
@@ -65,6 +74,14 @@ class FinanceRepository(
         return recurringItemDao.observeAll().map { entities -> entities.map { it.toDomain() } }
     }
 
+    fun observeSavingsGoals(): Flow<List<SavingsGoal>> {
+        return savingsGoalDao.observeAll().map { entities -> entities.map { it.toDomain() } }
+    }
+
+    fun observeDebts(): Flow<List<DebtRecord>> {
+        return debtDao.observeAll().map { entities -> entities.map { it.toDomain() } }
+    }
+
     fun observeAllTimeNetBalance(): Flow<Long> {
         return transactionDao.observeAllTimeNetBalance()
     }
@@ -89,6 +106,14 @@ class FinanceRepository(
 
     suspend fun getRecurringItemsOnce(): List<RecurringItem> {
         return recurringItemDao.getAllOnce().map { it.toDomain() }
+    }
+
+    suspend fun getSavingsGoalsOnce(): List<SavingsGoal> {
+        return savingsGoalDao.getAllOnce().map { it.toDomain() }
+    }
+
+    suspend fun getDebtsOnce(): List<DebtRecord> {
+        return debtDao.getAllOnce().map { it.toDomain() }
     }
 
     suspend fun getTransactionById(id: Long): Transaction? {
@@ -143,6 +168,104 @@ class FinanceRepository(
         recurringItemDao.deleteById(id)
     }
 
+    suspend fun saveSavingsGoal(goal: SavingsGoal): Long {
+        return savingsGoalDao.upsert(goal.toEntity())
+    }
+
+    suspend fun deleteSavingsGoal(id: Long) {
+        savingsGoalDao.deleteById(id)
+    }
+
+    suspend fun contributeToSavingsGoal(
+        goalId: Long,
+        amountMinorUnits: Long,
+        walletId: Long,
+        deductFromWallet: Boolean
+    ): SavingsGoal? {
+        if (amountMinorUnits <= 0L) return null
+        var updatedGoal: SavingsGoal? = null
+        database.withTransaction {
+            val current = savingsGoalDao.getById(goalId)?.toDomain() ?: return@withTransaction
+            val newSaved = try {
+                Math.addExact(current.savedMinorUnits, amountMinorUnits)
+            } catch (_: ArithmeticException) {
+                Long.MAX_VALUE
+            }
+            val next = current.copy(savedMinorUnits = newSaved)
+            savingsGoalDao.upsert(next.toEntity())
+            if (deductFromWallet) {
+                val tx = Transaction(
+                    id = 0L,
+                    type = TransactionType.EXPENSE,
+                    amountMinorUnits = amountMinorUnits,
+                    category = Category.OTHER,
+                    categoryKey = Category.OTHER.name,
+                    walletId = walletId,
+                    toWalletId = null,
+                    note = "Savings: ${current.name}".take(120),
+                    date = LocalDate.now()
+                )
+                transactionDao.upsert(tx.toEntity())
+            }
+            updatedGoal = next
+        }
+        return updatedGoal
+    }
+
+    suspend fun saveDebt(debt: DebtRecord): Long {
+        val settled = debt.isSettled || (debt.totalMinorUnits > 0L && debt.paidMinorUnits >= debt.totalMinorUnits)
+        return debtDao.upsert(debt.copy(isSettled = settled).toEntity())
+    }
+
+    suspend fun deleteDebt(id: Long) {
+        debtDao.deleteById(id)
+    }
+
+    suspend fun recordDebtPayment(
+        debtId: Long,
+        paymentMinorUnits: Long,
+        walletId: Long
+    ): DebtRecord? {
+        if (paymentMinorUnits <= 0L) return null
+        var updatedDebt: DebtRecord? = null
+        database.withTransaction {
+            val current = debtDao.getById(debtId)?.toDomain() ?: return@withTransaction
+            val actualPayment = paymentMinorUnits.coerceAtMost(current.remainingMinorUnits)
+            if (actualPayment <= 0L) return@withTransaction
+
+            val newPaid = (current.paidMinorUnits + actualPayment).coerceAtMost(current.totalMinorUnits)
+            val settled = newPaid >= current.totalMinorUnits
+            val next = current.copy(
+                paidMinorUnits = newPaid,
+                isSettled = settled
+            )
+            debtDao.upsert(next.toEntity())
+
+            val txType = when (current.direction) {
+                DebtDirection.OWED_TO_ME -> TransactionType.INCOME
+                DebtDirection.I_OWE -> TransactionType.EXPENSE
+            }
+            val notePrefix = when (current.direction) {
+                DebtDirection.OWED_TO_ME -> "Debt collected"
+                DebtDirection.I_OWE -> "Debt paid"
+            }
+            val tx = Transaction(
+                id = 0L,
+                type = txType,
+                amountMinorUnits = actualPayment,
+                category = Category.OTHER,
+                categoryKey = Category.OTHER.name,
+                walletId = walletId,
+                toWalletId = null,
+                note = "$notePrefix: ${current.personName}".take(120),
+                date = LocalDate.now()
+            )
+            transactionDao.upsert(tx.toEntity())
+            updatedDebt = next
+        }
+        return updatedDebt
+    }
+
     suspend fun logRecurringForMonth(item: RecurringItem, yearMonth: YearMonth): Transaction {
         val clampedDay = item.dayOfMonth.coerceIn(1, yearMonth.lengthOfMonth())
         val txDate = yearMonth.atDay(clampedDay)
@@ -190,6 +313,8 @@ class FinanceRepository(
                 budgetDao.deleteAll()
                 customCategoryDao.deleteAll()
                 recurringItemDao.deleteAll()
+                savingsGoalDao.deleteAll()
+                debtDao.deleteAll()
                 if (snapshot.wallets.isNotEmpty()) {
                     walletDao.deleteAll()
                 }
@@ -202,6 +327,12 @@ class FinanceRepository(
             }
             if (snapshot.recurringItems.isNotEmpty()) {
                 recurringItemDao.insertAll(snapshot.recurringItems.map { it.copy(id = 0L).toEntity() })
+            }
+            if (snapshot.savingsGoals.isNotEmpty()) {
+                savingsGoalDao.insertAll(snapshot.savingsGoals.map { it.copy(id = 0L).toEntity() })
+            }
+            if (snapshot.debts.isNotEmpty()) {
+                debtDao.insertAll(snapshot.debts.map { it.copy(id = 0L).toEntity() })
             }
             if (snapshot.transactions.isNotEmpty()) {
                 transactionDao.insertAll(snapshot.transactions.map { it.copy(id = 0L).toEntity() })

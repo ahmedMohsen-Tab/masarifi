@@ -8,9 +8,11 @@ data class BackupSnapshot(
     val budgets: Map<String, Long>,
     val wallets: List<Wallet> = emptyList(),
     val customCategories: List<CategoryItem> = emptyList(),
-    val recurringItems: List<RecurringItem> = emptyList()
+    val recurringItems: List<RecurringItem> = emptyList(),
+    val savingsGoals: List<SavingsGoal> = emptyList(),
+    val debts: List<DebtRecord> = emptyList()
 ) {
     companion object {
-        const val CURRENT_SCHEMA_VERSION = 2
+        const val CURRENT_SCHEMA_VERSION = 3
     }
 }

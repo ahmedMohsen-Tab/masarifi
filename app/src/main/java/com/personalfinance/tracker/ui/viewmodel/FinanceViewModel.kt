@@ -11,8 +11,11 @@ import com.personalfinance.tracker.domain.model.BudgetStatus
 import com.personalfinance.tracker.domain.model.Category
 import com.personalfinance.tracker.domain.model.CategoryItem
 import com.personalfinance.tracker.domain.model.CategoryScope
+import com.personalfinance.tracker.domain.model.DebtDirection
+import com.personalfinance.tracker.domain.model.DebtRecord
 import com.personalfinance.tracker.domain.model.MonthlySummary
 import com.personalfinance.tracker.domain.model.RecurringItem
+import com.personalfinance.tracker.domain.model.SavingsGoal
 import com.personalfinance.tracker.domain.model.Transaction
 import com.personalfinance.tracker.domain.model.TransactionType
 import com.personalfinance.tracker.domain.model.Wallet
@@ -55,6 +58,13 @@ private data class CoreDataBundle(
     val recurringItems: List<RecurringItem>
 )
 
+private data class PlanningBundle(
+    val budgets: Map<String, Long>,
+    val allTimeBalance: Long,
+    val goals: List<SavingsGoal>,
+    val debts: List<DebtRecord>
+)
+
 @OptIn(ExperimentalCoroutinesApi::class)
 class FinanceViewModel(
     private val repository: FinanceRepository,
@@ -83,12 +93,27 @@ class FinanceViewModel(
         )
     }
 
-    val uiState: StateFlow<FinanceUiState> = combine(
-        coreDataFlow,
+    private val planningDataFlow = combine(
         repository.observeBudgets(),
         repository.observeAllTimeNetBalance(),
+        repository.observeSavingsGoals(),
+        repository.observeDebts()
+    ) { budgets, allTimeBalance, goals, debts ->
+        PlanningBundle(
+            budgets = budgets,
+            allTimeBalance = allTimeBalance,
+            goals = goals,
+            debts = debts
+        )
+    }
+
+    val uiState: StateFlow<FinanceUiState> = combine(
+        coreDataFlow,
+        planningDataFlow,
         filterStateFlow
-    ) { core, budgetsMap, allTimeBalance, filters ->
+    ) { core, planning, filters ->
+        val budgetsMap = planning.budgets
+        val allTimeBalance = planning.allTimeBalance
         val month = core.month
         val allCategories = CategoryItem.BUILT_IN + core.customCategories
         val walletNameById = core.wallets.associate { it.id to it.name }
@@ -191,6 +216,14 @@ class FinanceViewModel(
                 )
             }
 
+        val totalGoalsSaved = planning.goals.fold(0L) { acc, g -> acc + g.savedMinorUnits }
+        val totalOwedToMe = planning.debts
+            .filter { !it.isFullyPaid && it.direction == DebtDirection.OWED_TO_ME }
+            .fold(0L) { acc, d -> acc + d.remainingMinorUnits }
+        val totalIOwe = planning.debts
+            .filter { !it.isFullyPaid && it.direction == DebtDirection.I_OWE }
+            .fold(0L) { acc, d -> acc + d.remainingMinorUnits }
+
         FinanceUiState(
             selectedMonth = month,
             today = LocalDate.now(),
@@ -202,6 +235,11 @@ class FinanceViewModel(
             customCategories = core.customCategories,
             recurringItems = core.recurringItems,
             pendingRecurringItems = pendingRecurring,
+            savingsGoals = planning.goals,
+            debts = planning.debts,
+            totalGoalsSavedMinor = totalGoalsSaved,
+            totalOwedToMeMinor = totalOwedToMe,
+            totalIOweMinor = totalIOwe,
             sixMonthTrend = sixMonthTrend,
             monthlyTransactions = monthlyTransactions,
             recentTransactions = monthlyTransactions.take(5),
@@ -507,6 +545,81 @@ class FinanceViewModel(
         }
     }
 
+    fun saveSavingsGoal(goal: SavingsGoal) {
+        viewModelScope.launch {
+            repository.saveSavingsGoal(goal)
+        }
+    }
+
+    fun deleteSavingsGoal(id: Long) {
+        viewModelScope.launch {
+            repository.deleteSavingsGoal(id)
+        }
+    }
+
+    fun contributeToSavingsGoal(
+        goal: SavingsGoal,
+        amountMinorUnits: Long,
+        walletId: Long,
+        deductFromWallet: Boolean
+    ) {
+        viewModelScope.launch {
+            val updated = repository.contributeToSavingsGoal(
+                goalId = goal.id,
+                amountMinorUnits = amountMinorUnits,
+                walletId = walletId,
+                deductFromWallet = deductFromWallet
+            )
+            if (updated != null) {
+                val currency = settingsRepository.current().currency.code
+                val formatted = MoneyFormatter.format(amountMinorUnits, currencyCode = currency)
+                val msg = if (updated.isCompleted) {
+                    "Goal reached: ${updated.name} (+$formatted)!"
+                } else {
+                    "Added $formatted to ${updated.name}"
+                }
+                _alerts.tryEmit(msg)
+            }
+        }
+    }
+
+    fun saveDebt(debt: DebtRecord) {
+        viewModelScope.launch {
+            repository.saveDebt(debt)
+        }
+    }
+
+    fun deleteDebt(id: Long) {
+        viewModelScope.launch {
+            repository.deleteDebt(id)
+        }
+    }
+
+    fun recordDebtPayment(debt: DebtRecord, paymentMinorUnits: Long, walletId: Long) {
+        viewModelScope.launch {
+            val updated = repository.recordDebtPayment(
+                debtId = debt.id,
+                paymentMinorUnits = paymentMinorUnits,
+                walletId = walletId
+            )
+            if (updated != null) {
+                val currency = settingsRepository.current().currency.code
+                val formatted = MoneyFormatter.format(paymentMinorUnits, currencyCode = currency)
+                val msg = if (updated.isFullyPaid) {
+                    "Settled debt with ${updated.personName} ($formatted)"
+                } else {
+                    "Recorded $formatted payment with ${updated.personName}"
+                }
+                _alerts.tryEmit(msg)
+            }
+        }
+    }
+
+    fun markDebtPaid(debt: DebtRecord) {
+        if (debt.remainingMinorUnits <= 0L) return
+        recordDebtPayment(debt, debt.remainingMinorUnits, debt.walletId)
+    }
+
     fun logRecurringForSelectedMonth(item: RecurringItem) {
         viewModelScope.launch {
             val month = selectedMonthFlow.value
@@ -557,7 +670,9 @@ class FinanceViewModel(
             budgets = repository.getBudgetsOnce(),
             wallets = repository.getWalletsOnce(),
             customCategories = repository.getCustomCategoriesOnce(),
-            recurringItems = repository.getRecurringItemsOnce()
+            recurringItems = repository.getRecurringItemsOnce(),
+            savingsGoals = repository.getSavingsGoalsOnce(),
+            debts = repository.getDebtsOnce()
         )
         return Pair(BackupJsonCodec.encode(snapshot), snapshot)
     }
