@@ -29,6 +29,7 @@ import com.personalfinance.tracker.domain.model.TransactionType
 import com.personalfinance.tracker.domain.util.MoneyFormatter
 import com.personalfinance.tracker.ui.i18n.LocalAppStrings
 import com.personalfinance.tracker.ui.i18n.LocalCurrencyCode
+import com.personalfinance.tracker.ui.i18n.LocalHideBalances
 import com.personalfinance.tracker.ui.theme.ExpenseRed
 import com.personalfinance.tracker.ui.theme.IncomeGreen
 import java.time.format.DateTimeFormatter
@@ -45,6 +46,7 @@ fun TransactionRow(
 ) {
     val strings = LocalAppStrings.current
     val currency = LocalCurrencyCode.current
+    val masked = LocalHideBalances.current
     val shortDateFormatter = remember(strings.locale) {
         DateTimeFormatter.ofPattern("MMM d", strings.locale)
     }
@@ -65,15 +67,18 @@ fun TransactionRow(
         TransactionType.INCOME -> MoneyFormatter.format(
             transaction.amountMinorUnits,
             showPlusSign = true,
-            currencyCode = currency
+            currencyCode = currency,
+            masked = masked
         )
         TransactionType.EXPENSE -> MoneyFormatter.format(
             -transaction.amountMinorUnits,
-            currencyCode = currency
+            currencyCode = currency,
+            masked = masked
         )
         TransactionType.TRANSFER -> MoneyFormatter.format(
             transaction.amountMinorUnits,
-            currencyCode = currency
+            currencyCode = currency,
+            masked = masked
         )
     }
 

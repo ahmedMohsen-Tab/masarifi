@@ -23,6 +23,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -46,6 +47,7 @@ import androidx.fragment.app.FragmentActivity
 import com.personalfinance.tracker.domain.model.AppCurrency
 import com.personalfinance.tracker.domain.model.AppLanguage
 import com.personalfinance.tracker.domain.model.AppSettings
+import com.personalfinance.tracker.domain.model.AppThemeMode
 import com.personalfinance.tracker.reminder.ReminderScheduler
 import com.personalfinance.tracker.security.BiometricHelper
 import com.personalfinance.tracker.ui.i18n.LocalAppStrings
@@ -60,6 +62,8 @@ fun SettingsScreen(
     hostActivity: FragmentActivity,
     onLanguageChange: (AppLanguage) -> Unit,
     onCurrencyChange: (AppCurrency) -> Unit,
+    onThemeModeChange: (AppThemeMode) -> Unit,
+    onHideBalancesChange: (Boolean) -> Unit,
     onAppLockChange: (Boolean) -> Unit,
     onReminderChange: (Boolean, Int, Int) -> Unit,
     onNavigateBack: () -> Unit
@@ -169,6 +173,38 @@ fun SettingsScreen(
                 }
             }
 
+            // Appearance (Theme) Card
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text(
+                        text = strings.settingsThemeTitle,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        AppThemeMode.entries.forEach { mode ->
+                            val label = when (mode) {
+                                AppThemeMode.SYSTEM -> strings.themeSystem
+                                AppThemeMode.LIGHT -> strings.themeLight
+                                AppThemeMode.DARK -> strings.themeDark
+                            }
+                            FilterChip(
+                                selected = settings.themeMode == mode,
+                                onClick = { onThemeModeChange(mode) },
+                                label = { Text(label) }
+                            )
+                        }
+                    }
+                }
+            }
+
             // Currency Card
             Card(
                 modifier = Modifier.fillMaxWidth(),
@@ -216,6 +252,31 @@ fun SettingsScreen(
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold
                     )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = strings.hideBalancesTitle,
+                                style = MaterialTheme.typography.bodyLarge,
+                                fontWeight = FontWeight.Medium
+                            )
+                            Text(
+                                text = strings.hideBalancesSubtitle,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Switch(
+                            checked = settings.hideBalances,
+                            onCheckedChange = onHideBalancesChange
+                        )
+                    }
+
+                    HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
+
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,

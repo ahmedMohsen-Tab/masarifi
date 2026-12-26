@@ -65,6 +65,7 @@ import com.personalfinance.tracker.ui.components.icon
 import com.personalfinance.tracker.ui.components.statusColor
 import com.personalfinance.tracker.ui.i18n.LocalAppStrings
 import com.personalfinance.tracker.ui.i18n.LocalCurrencyCode
+import com.personalfinance.tracker.ui.i18n.LocalHideBalances
 import com.personalfinance.tracker.ui.theme.ExpenseRed
 import com.personalfinance.tracker.ui.theme.IncomeGreen
 import com.personalfinance.tracker.ui.viewmodel.FinanceUiState
@@ -292,6 +293,7 @@ private fun WalletsOverviewCard(
 ) {
     val strings = LocalAppStrings.current
     val currency = LocalCurrencyCode.current
+    val masked = LocalHideBalances.current
 
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -395,7 +397,7 @@ private fun WalletsOverviewCard(
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
-                                text = MoneyFormatter.format(wb.balanceMinorUnits, currencyCode = currency),
+                                text = MoneyFormatter.format(wb.balanceMinorUnits, currencyCode = currency, masked = masked),
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.Bold,
                                 color = if (wb.balanceMinorUnits < 0L) ExpenseRed else MaterialTheme.colorScheme.onSurface,
@@ -418,6 +420,7 @@ private fun PendingRecurringCard(
 ) {
     val strings = LocalAppStrings.current
     val currency = LocalCurrencyCode.current
+    val masked = LocalHideBalances.current
 
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -470,7 +473,7 @@ private fun PendingRecurringCard(
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
-                            text = "${strings.localizeType(item.type)} • ${MoneyFormatter.format(item.amountMinorUnits, currencyCode = currency)} • ${strings.dayPrefix} ${item.dayOfMonth}",
+                            text = "${strings.localizeType(item.type)} • ${MoneyFormatter.format(item.amountMinorUnits, currencyCode = currency, masked = masked)} • ${strings.dayPrefix} ${item.dayOfMonth}",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -499,6 +502,7 @@ private fun BalanceSummaryCard(
 ) {
     val strings = LocalAppStrings.current
     val currency = LocalCurrencyCode.current
+    val masked = LocalHideBalances.current
     val shortMonthFormatter = remember(strings.locale) {
         DateTimeFormatter.ofPattern("MMM", strings.locale)
     }
@@ -523,7 +527,7 @@ private fun BalanceSummaryCard(
                     color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.85f)
                 )
                 Text(
-                    text = MoneyFormatter.format(netBalanceMinor, currencyCode = currency),
+                    text = MoneyFormatter.format(netBalanceMinor, currencyCode = currency, masked = masked),
                     style = MaterialTheme.typography.headlineLarge,
                     color = MaterialTheme.colorScheme.onPrimary
                 )
@@ -532,7 +536,7 @@ private fun BalanceSummaryCard(
                     color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.14f)
                 ) {
                     Text(
-                        text = "${strings.allTimeBalancePrefix} ${MoneyFormatter.format(allTimeNetBalanceMinor, currencyCode = currency)}",
+                        text = "${strings.allTimeBalancePrefix} ${MoneyFormatter.format(allTimeNetBalanceMinor, currencyCode = currency, masked = masked)}",
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onPrimary,
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
@@ -570,7 +574,7 @@ private fun BalanceSummaryCard(
                             )
                         }
                         Text(
-                            text = MoneyFormatter.format(totalIncomeMinor, currencyCode = currency),
+                            text = MoneyFormatter.format(totalIncomeMinor, currencyCode = currency, masked = masked),
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onPrimary
@@ -604,7 +608,7 @@ private fun BalanceSummaryCard(
                             )
                         }
                         Text(
-                            text = MoneyFormatter.format(totalExpenseMinor, currencyCode = currency),
+                            text = MoneyFormatter.format(totalExpenseMinor, currencyCode = currency, masked = masked),
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                             color = MaterialTheme.colorScheme.onPrimary
@@ -647,6 +651,7 @@ private fun BudgetQuickCard(
 ) {
     val strings = LocalAppStrings.current
     val currency = LocalCurrencyCode.current
+    val masked = LocalHideBalances.current
     val budget = uiState.overallBudget
     Card(
         modifier = Modifier
@@ -710,12 +715,12 @@ private fun BudgetQuickCard(
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Text(
-                        text = "${strings.spentPrefix} ${MoneyFormatter.format(budget.spentMinorUnits, currencyCode = currency)}",
+                        text = "${strings.spentPrefix} ${MoneyFormatter.format(budget.spentMinorUnits, currencyCode = currency, masked = masked)}",
                         style = MaterialTheme.typography.bodySmall,
                         color = ExpenseRed
                     )
                     Text(
-                        text = "${strings.limitPrefix} ${MoneyFormatter.format(budget.limitMinorUnits, currencyCode = currency)}",
+                        text = "${strings.limitPrefix} ${MoneyFormatter.format(budget.limitMinorUnits, currencyCode = currency, masked = masked)}",
                         style = MaterialTheme.typography.bodySmall,
                         color = IncomeGreen
                     )

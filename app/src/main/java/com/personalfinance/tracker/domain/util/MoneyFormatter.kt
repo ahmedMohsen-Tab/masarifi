@@ -71,12 +71,16 @@ object MoneyFormatter {
 
     /**
      * Formats exact minor units into a display currency string, e.g. "EGP 1,250.50" or "-USD 45.00".
+     * When [masked] is true, hides the digits as "$currencyCode •••••".
      */
     fun format(
         minorUnits: Long,
         showPlusSign: Boolean = false,
-        currencyCode: String = CURRENCY_CODE
+        currencyCode: String = CURRENCY_CODE,
+        masked: Boolean = false
     ): String {
+        if (masked) return "$currencyCode •••••"
+
         val isNegative = minorUnits < 0L
         val (absMajor, absMinor) = splitAbsoluteMajorMinor(minorUnits)
 
@@ -93,7 +97,8 @@ object MoneyFormatter {
     /**
      * Formats exact minor units with comma separators but no currency prefix (e.g. "1,250.50").
      */
-    fun formatNumberOnly(minorUnits: Long): String {
+    fun formatNumberOnly(minorUnits: Long, masked: Boolean = false): String {
+        if (masked) return "•••••"
         val isNegative = minorUnits < 0L
         val (absMajor, absMinor) = splitAbsoluteMajorMinor(minorUnits)
         val sign = if (isNegative) "-" else ""

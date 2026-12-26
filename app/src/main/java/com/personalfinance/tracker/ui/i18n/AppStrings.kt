@@ -143,7 +143,14 @@ data class AppStrings(
     val markPaid: String,
     val duePrefix: String,
     val targetPrefix: String,
-    val deductFromWalletLabel: String
+    val deductFromWalletLabel: String,
+    val settingsThemeTitle: String,
+    val themeSystem: String,
+    val themeLight: String,
+    val themeDark: String,
+    val hideBalancesTitle: String,
+    val hideBalancesSubtitle: String,
+    val toggleHideBalancesDesc: String
 ) {
     fun localizeType(type: TransactionType): String = when (type) {
         TransactionType.INCOME -> income
@@ -314,7 +321,14 @@ val EnglishStrings = AppStrings(
     markPaid = "Mark Paid",
     duePrefix = "Due",
     targetPrefix = "Target",
-    deductFromWalletLabel = "Also deduct from selected wallet"
+    deductFromWalletLabel = "Also deduct from selected wallet",
+    settingsThemeTitle = "Appearance",
+    themeSystem = "System",
+    themeLight = "Light",
+    themeDark = "Dark",
+    hideBalancesTitle = "Hide Balances",
+    hideBalancesSubtitle = "Mask amounts on screen and in the home widget for privacy.",
+    toggleHideBalancesDesc = "Toggle hide balances"
 )
 
 val ArabicStrings = AppStrings(
@@ -448,7 +462,14 @@ val ArabicStrings = AppStrings(
     markPaid = "تم السداد",
     duePrefix = "الاستحقاق",
     targetPrefix = "الموعد",
-    deductFromWalletLabel = "خصم المبلغ من المحفظة المختارة"
+    deductFromWalletLabel = "خصم المبلغ من المحفظة المختارة",
+    settingsThemeTitle = "المظهر",
+    themeSystem = "النظام",
+    themeLight = "فاتح",
+    themeDark = "داكن",
+    hideBalancesTitle = "إخفاء الأرصدة",
+    hideBalancesSubtitle = "إخفاء المبالغ على الشاشة وفي ويدجت الشاشة الرئيسية للخصوصية.",
+    toggleHideBalancesDesc = "إخفاء أو إظهار الأرصدة"
 )
 
 fun stringsFor(language: AppLanguage): AppStrings = when (language) {
@@ -458,3 +479,4 @@ fun stringsFor(language: AppLanguage): AppStrings = when (language) {
 
 val LocalAppStrings = compositionLocalOf { EnglishStrings }
 val LocalCurrencyCode = compositionLocalOf { MoneyFormatter.CURRENCY_CODE }
+val LocalHideBalances = compositionLocalOf { false }

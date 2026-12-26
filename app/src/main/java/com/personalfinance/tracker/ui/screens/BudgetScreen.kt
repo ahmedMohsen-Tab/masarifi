@@ -59,6 +59,7 @@ import com.personalfinance.tracker.ui.components.icon
 import com.personalfinance.tracker.ui.components.statusColor
 import com.personalfinance.tracker.ui.i18n.LocalAppStrings
 import com.personalfinance.tracker.ui.i18n.LocalCurrencyCode
+import com.personalfinance.tracker.ui.i18n.LocalHideBalances
 import com.personalfinance.tracker.ui.theme.IncomeGreen
 import com.personalfinance.tracker.ui.viewmodel.FinanceUiState
 
@@ -249,6 +250,7 @@ private fun RecurringSectionCard(
 ) {
     val strings = LocalAppStrings.current
     val currency = LocalCurrencyCode.current
+    val masked = LocalHideBalances.current
 
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -315,7 +317,7 @@ private fun RecurringSectionCard(
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
-                                text = "${strings.localizeType(item.type)} • ${MoneyFormatter.format(item.amountMinorUnits, currencyCode = currency)} • ${strings.dayPrefix} ${item.dayOfMonth} • $walletName",
+                                text = "${strings.localizeType(item.type)} • ${MoneyFormatter.format(item.amountMinorUnits, currencyCode = currency, masked = masked)} • ${strings.dayPrefix} ${item.dayOfMonth} • $walletName",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
@@ -363,6 +365,7 @@ private fun BudgetCard(
 ) {
     val strings = LocalAppStrings.current
     val currency = LocalCurrencyCode.current
+    val masked = LocalHideBalances.current
     val statusColor = progress.status.statusColor()
     val displayLabel = when {
         isOverall -> strings.overallMonthlyBudget
@@ -427,7 +430,7 @@ private fun BudgetCard(
 
             if (progress.status == BudgetStatus.UNSET) {
                 Text(
-                    text = "${strings.spentPrefix}: ${MoneyFormatter.format(progress.spentMinorUnits, currencyCode = currency)} • ${strings.noLimitSet}",
+                    text = "${strings.spentPrefix}: ${MoneyFormatter.format(progress.spentMinorUnits, currencyCode = currency, masked = masked)} • ${strings.noLimitSet}",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -451,7 +454,7 @@ private fun BudgetCard(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "${MoneyFormatter.format(progress.spentMinorUnits, currencyCode = currency)} / ${MoneyFormatter.format(progress.limitMinorUnits, currencyCode = currency)}",
+                        text = "${MoneyFormatter.format(progress.spentMinorUnits, currencyCode = currency, masked = masked)} / ${MoneyFormatter.format(progress.limitMinorUnits, currencyCode = currency, masked = masked)}",
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.Medium
                     )
@@ -477,9 +480,9 @@ private fun BudgetCard(
                 }
 
                 val remainingText = if (progress.remainingMinorUnits >= 0L) {
-                    "${strings.remainingPrefix} ${MoneyFormatter.format(progress.remainingMinorUnits, currencyCode = currency)}"
+                    "${strings.remainingPrefix} ${MoneyFormatter.format(progress.remainingMinorUnits, currencyCode = currency, masked = masked)}"
                 } else {
-                    "${strings.overBudgetByPrefix} ${MoneyFormatter.format(-progress.remainingMinorUnits, currencyCode = currency)}"
+                    "${strings.overBudgetByPrefix} ${MoneyFormatter.format(-progress.remainingMinorUnits, currencyCode = currency, masked = masked)}"
                 }
                 Text(
                     text = remainingText,

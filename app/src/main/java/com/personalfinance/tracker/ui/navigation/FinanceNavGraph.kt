@@ -83,6 +83,7 @@ import com.personalfinance.tracker.ui.screens.PlansScreen
 import com.personalfinance.tracker.ui.screens.SettingsScreen
 import com.personalfinance.tracker.ui.screens.TransactionsScreen
 import com.personalfinance.tracker.ui.viewmodel.FinanceViewModel
+import com.personalfinance.tracker.widget.MasarifiWidgetProvider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -114,6 +115,7 @@ fun FinanceNavGraph(
     settings: AppSettings,
     settingsRepository: SettingsRepository,
     hostActivity: FragmentActivity,
+    openAddRequestToken: Int,
     onExternalActivityStarting: () -> Unit
 ) {
     val strings = LocalAppStrings.current
@@ -275,6 +277,22 @@ fun FinanceNavGraph(
         }
     }
 
+    LaunchedEffect(openAddRequestToken) {
+        if (openAddRequestToken > 0) {
+            navController.navigate(addEditRoute(0L)) {
+                launchSingleTop = true
+            }
+        }
+    }
+
+    LaunchedEffect(
+        uiState.summary.netBalanceMinor,
+        uiState.summary.totalIncomeMinor,
+        uiState.summary.totalExpenseMinor
+    ) {
+        MasarifiWidgetProvider.requestUpdate(context)
+    }
+
     val openTransactionEditor: (Transaction) -> Unit = remember(navController) {
         { tx -> navController.navigate(addEditRoute(tx.id, tx.type)) }
     }
@@ -345,6 +363,16 @@ fun FinanceNavGraph(
                                 }
                             },
                             actions = {
+                                IconButton(onClick = settingsRepository::toggleHideBalances) {
+                                    Icon(
+                                        imageVector = if (settings.hideBalances) {
+                                            AppIcons.VisibilityOff
+                                        } else {
+                                            AppIcons.Visibility
+                                        },
+                                        contentDescription = strings.toggleHideBalancesDesc
+                                    )
+                                }
                                 IconButton(onClick = { showDataDialog = true }) {
                                     Icon(
                                         imageVector = AppIcons.Download,
@@ -498,6 +526,8 @@ fun FinanceNavGraph(
                 hostActivity = hostActivity,
                 onLanguageChange = settingsRepository::setLanguage,
                 onCurrencyChange = settingsRepository::setCurrency,
+                onThemeModeChange = settingsRepository::setThemeMode,
+                onHideBalancesChange = settingsRepository::setHideBalances,
                 onAppLockChange = settingsRepository::setAppLockEnabled,
                 onReminderChange = settingsRepository::setReminder,
                 onNavigateBack = { navController.popBackStack() }

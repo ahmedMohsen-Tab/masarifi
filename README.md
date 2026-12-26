@@ -18,6 +18,9 @@ An offline-first Android app built with Kotlin, Jetpack Compose (Material 3), an
 - **Seamless Navigation:** Swipe left/right between Dashboard, History, Budget, and Plans (`HorizontalPager`).
 - **Localization, Privacy & Settings:**
   - **Arabic + English Switch:** Instant English / العربية UI toggle with full right-to-left (RTL) layout.
+  - **Theme Picker:** Switch between **System**, **Light**, and **Dark** themes anytime.
+  - **Hide Balances Mode (Eye Toggle):** 1-tap eye button in the top bar masks all amounts (`EGP •••••`) across the app and home widget.
+  - **Home Screen Widget:** Native Android home-screen widget displaying your live monthly net balance, income/expenses, and a 1-tap **`+`** quick-add shortcut.
   - **Multi-Currency Support:** Switch display currency anytime between `EGP`, `USD`, `EUR`, and `SAR`.
   - **Fingerprint / PIN App Lock:** Protect your finances using Android's native `BiometricPrompt` (fingerprint, face, or device PIN).
   - **Daily Offline Reminder:** Schedule a quiet local evening reminder notification (persists across phone reboots, zero internet needed).

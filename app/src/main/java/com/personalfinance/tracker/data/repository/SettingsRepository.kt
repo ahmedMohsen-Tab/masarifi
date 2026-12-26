@@ -5,14 +5,17 @@ import android.content.SharedPreferences
 import com.personalfinance.tracker.domain.model.AppCurrency
 import com.personalfinance.tracker.domain.model.AppLanguage
 import com.personalfinance.tracker.domain.model.AppSettings
+import com.personalfinance.tracker.domain.model.AppThemeMode
+import com.personalfinance.tracker.widget.MasarifiWidgetProvider
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 class SettingsRepository(context: Context) {
 
+    private val appContext: Context = context.applicationContext
     private val prefs: SharedPreferences =
-        context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+        appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
     private val _settings = MutableStateFlow(readCurrent())
     val settings: StateFlow<AppSettings> = _settings.asStateFlow()
@@ -22,11 +25,28 @@ class SettingsRepository(context: Context) {
     fun setLanguage(language: AppLanguage) {
         prefs.edit().putString(KEY_LANGUAGE, language.code).apply()
         _settings.value = _settings.value.copy(language = language)
+        MasarifiWidgetProvider.requestUpdate(appContext)
     }
 
     fun setCurrency(currency: AppCurrency) {
         prefs.edit().putString(KEY_CURRENCY, currency.code).apply()
         _settings.value = _settings.value.copy(currency = currency)
+        MasarifiWidgetProvider.requestUpdate(appContext)
+    }
+
+    fun setThemeMode(mode: AppThemeMode) {
+        prefs.edit().putString(KEY_THEME_MODE, mode.code).apply()
+        _settings.value = _settings.value.copy(themeMode = mode)
+    }
+
+    fun setHideBalances(hide: Boolean) {
+        prefs.edit().putBoolean(KEY_HIDE_BALANCES, hide).apply()
+        _settings.value = _settings.value.copy(hideBalances = hide)
+        MasarifiWidgetProvider.requestUpdate(appContext)
+    }
+
+    fun toggleHideBalances() {
+        setHideBalances(!_settings.value.hideBalances)
     }
 
     fun setAppLockEnabled(enabled: Boolean) {
@@ -34,7 +54,11 @@ class SettingsRepository(context: Context) {
         _settings.value = _settings.value.copy(appLockEnabled = enabled)
     }
 
-    fun setReminder(enabled: Boolean, hour: Int = _settings.value.reminderHour, minute: Int = _settings.value.reminderMinute) {
+    fun setReminder(
+        enabled: Boolean,
+        hour: Int = _settings.value.reminderHour,
+        minute: Int = _settings.value.reminderMinute
+    ) {
         val safeHour = hour.coerceIn(0, 23)
         val safeMinute = minute.coerceIn(0, 59)
         prefs.edit()
@@ -52,6 +76,8 @@ class SettingsRepository(context: Context) {
     private fun readCurrent(): AppSettings = AppSettings(
         language = AppLanguage.fromCode(prefs.getString(KEY_LANGUAGE, AppLanguage.ENGLISH.code)),
         currency = AppCurrency.fromCode(prefs.getString(KEY_CURRENCY, AppCurrency.EGP.code)),
+        themeMode = AppThemeMode.fromCode(prefs.getString(KEY_THEME_MODE, AppThemeMode.SYSTEM.code)),
+        hideBalances = prefs.getBoolean(KEY_HIDE_BALANCES, false),
         appLockEnabled = prefs.getBoolean(KEY_APP_LOCK, false),
         reminderEnabled = prefs.getBoolean(KEY_REMINDER_ENABLED, false),
         reminderHour = prefs.getInt(KEY_REMINDER_HOUR, 21).coerceIn(0, 23),
@@ -62,6 +88,8 @@ class SettingsRepository(context: Context) {
         private const val PREFS_NAME = "masarifi_settings"
         private const val KEY_LANGUAGE = "language"
         private const val KEY_CURRENCY = "currency"
+        private const val KEY_THEME_MODE = "theme_mode"
+        private const val KEY_HIDE_BALANCES = "hide_balances"
         private const val KEY_APP_LOCK = "app_lock_enabled"
         private const val KEY_REMINDER_ENABLED = "reminder_enabled"
         private const val KEY_REMINDER_HOUR = "reminder_hour"

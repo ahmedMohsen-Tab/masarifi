@@ -22,9 +22,22 @@ enum class AppCurrency(val code: String, val labelEn: String, val labelAr: Strin
     }
 }
 
+enum class AppThemeMode(val code: String) {
+    SYSTEM("system"),
+    LIGHT("light"),
+    DARK("dark");
+
+    companion object {
+        fun fromCode(code: String?): AppThemeMode =
+            entries.firstOrNull { it.code == code } ?: SYSTEM
+    }
+}
+
 data class AppSettings(
     val language: AppLanguage = AppLanguage.ENGLISH,
     val currency: AppCurrency = AppCurrency.EGP,
+    val themeMode: AppThemeMode = AppThemeMode.SYSTEM,
+    val hideBalances: Boolean = false,
     val appLockEnabled: Boolean = false,
     val reminderEnabled: Boolean = false,
     val reminderHour: Int = 21,

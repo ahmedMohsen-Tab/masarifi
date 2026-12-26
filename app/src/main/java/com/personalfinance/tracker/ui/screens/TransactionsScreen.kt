@@ -46,6 +46,7 @@ import com.personalfinance.tracker.domain.util.MoneyFormatter
 import com.personalfinance.tracker.ui.components.TransactionRow
 import com.personalfinance.tracker.ui.i18n.LocalAppStrings
 import com.personalfinance.tracker.ui.i18n.LocalCurrencyCode
+import com.personalfinance.tracker.ui.i18n.LocalHideBalances
 import com.personalfinance.tracker.ui.theme.ExpenseRed
 import com.personalfinance.tracker.ui.viewmodel.DateTransactionGroup
 import com.personalfinance.tracker.ui.viewmodel.FinanceUiState
@@ -248,6 +249,7 @@ private fun DateGroupCard(
 ) {
     val strings = LocalAppStrings.current
     val currency = LocalCurrencyCode.current
+    val masked = LocalHideBalances.current
     val dateFormatter = remember(strings.locale) {
         DateTimeFormatter.ofPattern("EEE, MMM d, yyyy", strings.locale)
     }
@@ -272,7 +274,7 @@ private fun DateGroupCard(
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Text(
-                text = MoneyFormatter.format(group.dailyNetMinor, showPlusSign = true, currencyCode = currency),
+                text = MoneyFormatter.format(group.dailyNetMinor, showPlusSign = true, currencyCode = currency, masked = masked),
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )

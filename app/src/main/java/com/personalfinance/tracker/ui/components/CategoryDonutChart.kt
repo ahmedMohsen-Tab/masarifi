@@ -36,6 +36,7 @@ import com.personalfinance.tracker.domain.model.CategorySpending
 import com.personalfinance.tracker.domain.util.MoneyFormatter
 import com.personalfinance.tracker.ui.i18n.LocalAppStrings
 import com.personalfinance.tracker.ui.i18n.LocalCurrencyCode
+import com.personalfinance.tracker.ui.i18n.LocalHideBalances
 
 @Composable
 fun CategorySpendingBreakdown(
@@ -46,6 +47,7 @@ fun CategorySpendingBreakdown(
 ) {
     val strings = LocalAppStrings.current
     val currency = LocalCurrencyCode.current
+    val masked = LocalHideBalances.current
 
     if (breakdowns.isEmpty() || totalExpenseMinor <= 0L) {
         Text(
@@ -103,7 +105,7 @@ fun CategorySpendingBreakdown(
                 }
             }
 
-            val numberText = MoneyFormatter.formatNumberOnly(totalExpenseMinor)
+            val numberText = MoneyFormatter.formatNumberOnly(totalExpenseMinor, masked = masked)
             val amountFontSize = when {
                 numberText.length > 13 -> 11.sp
                 numberText.length > 10 -> 13.sp
@@ -173,7 +175,7 @@ fun CategorySpendingBreakdown(
                             )
                         }
                         Text(
-                            text = "${MoneyFormatter.format(item.totalMinorUnits, currencyCode = currency)} (${item.percentageOfExpenses}%)",
+                            text = "${MoneyFormatter.format(item.totalMinorUnits, currencyCode = currency, masked = masked)} (${item.percentageOfExpenses}%)",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )

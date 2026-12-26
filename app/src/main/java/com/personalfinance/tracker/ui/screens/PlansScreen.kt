@@ -57,6 +57,7 @@ import com.personalfinance.tracker.ui.components.GoalDepositDialog
 import com.personalfinance.tracker.ui.components.SavingsGoalDialog
 import com.personalfinance.tracker.ui.i18n.LocalAppStrings
 import com.personalfinance.tracker.ui.i18n.LocalCurrencyCode
+import com.personalfinance.tracker.ui.i18n.LocalHideBalances
 import com.personalfinance.tracker.ui.theme.ExpenseRed
 import com.personalfinance.tracker.ui.theme.IncomeGreen
 import com.personalfinance.tracker.ui.viewmodel.FinanceUiState
@@ -77,6 +78,7 @@ fun PlansScreen(
 ) {
     val strings = LocalAppStrings.current
     val currency = LocalCurrencyCode.current
+    val masked = LocalHideBalances.current
     val dateFormatter = remember(strings.locale) {
         DateTimeFormatter.ofPattern("MMM d, yyyy", strings.locale)
     }
@@ -118,19 +120,19 @@ fun PlansScreen(
             ) {
                 SummaryMiniCard(
                     label = strings.goalsSavedLabel,
-                    amount = MoneyFormatter.format(uiState.totalGoalsSavedMinor, currencyCode = currency),
+                    amount = MoneyFormatter.format(uiState.totalGoalsSavedMinor, currencyCode = currency, masked = masked),
                     accentColor = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.weight(1f)
                 )
                 SummaryMiniCard(
                     label = strings.owedToMe,
-                    amount = MoneyFormatter.format(uiState.totalOwedToMeMinor, currencyCode = currency),
+                    amount = MoneyFormatter.format(uiState.totalOwedToMeMinor, currencyCode = currency, masked = masked),
                     accentColor = IncomeGreen,
                     modifier = Modifier.weight(1f)
                 )
                 SummaryMiniCard(
                     label = strings.iOwe,
-                    amount = MoneyFormatter.format(uiState.totalIOweMinor, currencyCode = currency),
+                    amount = MoneyFormatter.format(uiState.totalIOweMinor, currencyCode = currency, masked = masked),
                     accentColor = ExpenseRed,
                     modifier = Modifier.weight(1f)
                 )
@@ -403,6 +405,7 @@ private fun SavingsGoalCard(
     onDepositClick: () -> Unit
 ) {
     val strings = LocalAppStrings.current
+    val masked = LocalHideBalances.current
     val goalColor = Color(goal.colorArgb)
     val fraction = if (goal.targetMinorUnits > 0L) {
         (goal.savedMinorUnits.toFloat() / goal.targetMinorUnits.toFloat()).coerceIn(0f, 1f)
@@ -501,7 +504,7 @@ private fun SavingsGoalCard(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Text(
-                    text = "${MoneyFormatter.format(goal.savedMinorUnits, currencyCode = currency)} / ${MoneyFormatter.format(goal.targetMinorUnits, currencyCode = currency)}",
+                    text = "${MoneyFormatter.format(goal.savedMinorUnits, currencyCode = currency, masked = masked)} / ${MoneyFormatter.format(goal.targetMinorUnits, currencyCode = currency, masked = masked)}",
                     style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.Medium
                 )
@@ -526,6 +529,7 @@ private fun DebtCard(
     onMarkPaidClick: () -> Unit
 ) {
     val strings = LocalAppStrings.current
+    val masked = LocalHideBalances.current
     val isOwedToMe = debt.direction == DebtDirection.OWED_TO_ME
     val dirColor = if (isOwedToMe) IncomeGreen else ExpenseRed
     val fraction = if (debt.totalMinorUnits > 0L) {
@@ -607,9 +611,9 @@ private fun DebtCard(
                 Column {
                     Text(
                         text = if (debt.isFullyPaid) {
-                            MoneyFormatter.format(debt.totalMinorUnits, currencyCode = currency)
+                            MoneyFormatter.format(debt.totalMinorUnits, currencyCode = currency, masked = masked)
                         } else {
-                            "${strings.remainingPrefix} ${MoneyFormatter.format(debt.remainingMinorUnits, currencyCode = currency)}"
+                            "${strings.remainingPrefix} ${MoneyFormatter.format(debt.remainingMinorUnits, currencyCode = currency, masked = masked)}"
                         },
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.SemiBold,
@@ -617,7 +621,7 @@ private fun DebtCard(
                     )
                     if (!debt.isFullyPaid && debt.paidMinorUnits > 0L) {
                         Text(
-                            text = "${MoneyFormatter.format(debt.paidMinorUnits, currencyCode = currency)} / ${MoneyFormatter.format(debt.totalMinorUnits, currencyCode = currency)}",
+                            text = "${MoneyFormatter.format(debt.paidMinorUnits, currencyCode = currency, masked = masked)} / ${MoneyFormatter.format(debt.totalMinorUnits, currencyCode = currency, masked = masked)}",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )

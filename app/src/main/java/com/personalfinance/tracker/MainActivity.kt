@@ -1,9 +1,11 @@
 package com.personalfinance.tracker
 
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.background
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,6 +24,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -36,10 +39,12 @@ import androidx.compose.ui.unit.dp
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.personalfinance.tracker.domain.model.AppThemeMode
 import com.personalfinance.tracker.security.BiometricHelper
 import com.personalfinance.tracker.ui.components.AppIcons
 import com.personalfinance.tracker.ui.i18n.LocalAppStrings
 import com.personalfinance.tracker.ui.i18n.LocalCurrencyCode
+import com.personalfinance.tracker.ui.i18n.LocalHideBalances
 import com.personalfinance.tracker.ui.i18n.stringsFor
 import com.personalfinance.tracker.ui.navigation.FinanceNavGraph
 import com.personalfinance.tracker.ui.theme.PersonalFinanceTheme
@@ -48,6 +53,7 @@ import com.personalfinance.tracker.ui.viewmodel.FinanceViewModel
 class MainActivity : FragmentActivity() {
 
     private var lockedState = mutableStateOf(false)
+    private var openAddRequestToken = mutableIntStateOf(0)
     private var suppressNextRelock = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -61,6 +67,9 @@ class MainActivity : FragmentActivity() {
         if (savedInstanceState == null && settingsRepository.current().appLockEnabled) {
             lockedState.value = true
         }
+        if (savedInstanceState == null && intent?.getBooleanExtra(EXTRA_OPEN_ADD_TRANSACTION, false) == true) {
+            openAddRequestToken.intValue++
+        }
 
         setContent {
             val settings by settingsRepository.settings.collectAsStateWithLifecycle()
@@ -70,11 +79,17 @@ class MainActivity : FragmentActivity() {
             } else {
                 LayoutDirection.Ltr
             }
+            val darkTheme = when (settings.themeMode) {
+                AppThemeMode.SYSTEM -> isSystemInDarkTheme()
+                AppThemeMode.LIGHT -> false
+                AppThemeMode.DARK -> true
+            }
 
-            PersonalFinanceTheme {
+            PersonalFinanceTheme(darkTheme = darkTheme) {
                 CompositionLocalProvider(
                     LocalAppStrings provides strings,
                     LocalCurrencyCode provides settings.currency.code,
+                    LocalHideBalances provides settings.hideBalances,
                     LocalLayoutDirection provides layoutDirection
                 ) {
                     val viewModel: FinanceViewModel = viewModel(
@@ -113,6 +128,7 @@ class MainActivity : FragmentActivity() {
                             settings = settings,
                             settingsRepository = settingsRepository,
                             hostActivity = this@MainActivity,
+                            openAddRequestToken = openAddRequestToken.intValue,
                             onExternalActivityStarting = { suppressNextRelock = true }
                         )
 
@@ -128,6 +144,14 @@ class MainActivity : FragmentActivity() {
         }
     }
 
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (intent.getBooleanExtra(EXTRA_OPEN_ADD_TRANSACTION, false)) {
+            openAddRequestToken.intValue++
+        }
+    }
+
     override fun onStop() {
         super.onStop()
         if (suppressNextRelock) {
@@ -138,6 +162,10 @@ class MainActivity : FragmentActivity() {
         if (settings.appLockEnabled && !isChangingConfigurations) {
             lockedState.value = true
         }
+    }
+
+    companion object {
+        const val EXTRA_OPEN_ADD_TRANSACTION = "open_add_transaction"
     }
 }
 
