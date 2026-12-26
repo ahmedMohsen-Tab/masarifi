@@ -32,6 +32,10 @@ An offline-first Android app built with Kotlin, Jetpack Compose (Material 3), an
   - **Split Bill Calculator:** Divide shared expenses equally with exact minor-unit math (zero lost piasters), either logging the full bill + creating **Owed to me** debts for each friend in 1 tap, or logging only your own share.
   - **Transaction Tags (`#work`, `#travel`, `#urgent`, custom):** Tag any transaction, view `#tag` pills on transaction rows, filter by tag in History, and preserve tags in CSV & JSON Backup (v4).
   - **Google Play Release Signing Ready:** Supports optional `keystore.properties` (see `keystore.properties.example`) with R8 minification and resource shrinking for compact `.aab` Play Store bundles.
+- **Account Registration, Login & Firebase Cloud Backup:**
+  - First-launch **Register / Login** screen with **Continue Offline (Guest)** option and instant English/Arabic toggle.
+  - Powered by **Firebase Authentication** (Email/Password + Forgot Password reset) and **Cloud Firestore** per-user backups (`users/{uid}/backups/latest`) using the full v4 JSON backup format.
+  - Sign in, back up to the cloud, or restore (Merge or Replace All) anytime from **Settings** or **Data & Backup**.
 - **Data Safety & Portability:**
   - **Full JSON Backup & Restore (v4, backwards-compatible with v1–v3):** Back up all transactions (including tags), budgets, wallets, custom categories, recurring items, savings goals, and debts to a `.json` file and restore anytime (Merge or Replace All atomically).
   - **CSV Export & Import:** Export the selected month or all time (UTF-8 BOM for Arabic Excel compatibility, including `#tags`) and import `.csv` transactions back via Android's system file picker with zero storage permissions needed.
@@ -48,6 +52,12 @@ An offline-first Android app built with Kotlin, Jetpack Compose (Material 3), an
 ./gradlew testDebugUnitTest assembleDebug lintDebug
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
+
+## Firebase Cloud Auth & Backup Setup
+1. Create a free Firebase project at [console.firebase.google.com](https://console.firebase.google.com) and add an Android app with package `com.personalfinance.tracker`.
+2. Download `google-services.json` and place it at `app/google-services.json` (git-ignored automatically).
+3. In Firebase Console, enable **Authentication → Email/Password** and **Firestore Database**, then paste `firestore.rules` into Firestore Rules so each user can only access their own backups.
+4. Rebuild the app — Gradle applies `com.google.gms.google-services` automatically when `app/google-services.json` is present.
 
 ## Google Play Release Bundle (.aab)
 Copy `keystore.properties.example` to `keystore.properties`, point it at your `.jks` keystore, and run:

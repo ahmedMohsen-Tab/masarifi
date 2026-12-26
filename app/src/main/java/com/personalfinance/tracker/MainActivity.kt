@@ -67,6 +67,7 @@ class MainActivity : FragmentActivity() {
         val app = application as FinanceApp
         val repository = app.repository
         val settingsRepository = app.settingsRepository
+        val cloudAccountManager = app.cloudAccountManager
 
         if (savedInstanceState == null && settingsRepository.current().appLockEnabled) {
             lockedState.value = true
@@ -147,6 +148,7 @@ class MainActivity : FragmentActivity() {
                             viewModel = viewModel,
                             settings = settings,
                             settingsRepository = settingsRepository,
+                            cloudAccountManager = cloudAccountManager,
                             hostActivity = this@MainActivity,
                             openAddRequestToken = openAddRequestToken.intValue,
                             openAddInitialTypeName = openAddInitialTypeName.value,

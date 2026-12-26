@@ -19,8 +19,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
@@ -33,7 +35,13 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.foundation.layout.size
+import com.personalfinance.tracker.data.cloud.CloudAccountState
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -59,6 +67,7 @@ private val REMINDER_HOURS = listOf(19, 20, 21, 22)
 @Composable
 fun SettingsScreen(
     settings: AppSettings,
+    cloudState: CloudAccountState,
     hostActivity: FragmentActivity,
     onLanguageChange: (AppLanguage) -> Unit,
     onCurrencyChange: (AppCurrency) -> Unit,
@@ -66,6 +75,10 @@ fun SettingsScreen(
     onHideBalancesChange: (Boolean) -> Unit,
     onAppLockChange: (Boolean) -> Unit,
     onReminderChange: (Boolean, Int, Int) -> Unit,
+    onOpenAuth: () -> Unit,
+    onBackupToCloud: suspend () -> Result<String>,
+    onRestoreFromCloud: () -> Unit,
+    onSignOut: () -> Unit,
     onNavigateBack: () -> Unit
 ) {
     val strings = LocalAppStrings.current
@@ -146,6 +159,111 @@ fun SettingsScreen(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
+            // Account & Cloud Backup Card
+            val backupDateFormatter = remember(strings.locale) {
+                DateTimeFormatter.ofPattern("MMM d, yyyy • hh:mm a", strings.locale)
+            }
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text(
+                        text = strings.accountCloudTitle,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    val user = cloudState.user
+                    if (user != null) {
+                        Text(
+                            text = "${strings.signedInAsPrefix} ${user.displayName} (${user.email})",
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Medium
+                        )
+                        val meta = cloudState.lastBackup
+                        Text(
+                            text = if (meta != null && meta.updatedAtMillis > 0L) {
+                                val formatted = Instant.ofEpochMilli(meta.updatedAtMillis)
+                                    .atZone(ZoneId.systemDefault())
+                                    .format(backupDateFormatter)
+                                "${strings.lastCloudBackupPrefix} $formatted (${meta.transactionCount} tx)"
+                            } else {
+                                strings.noCloudBackupYet
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+
+                        Button(
+                            enabled = !cloudState.isBusy,
+                            onClick = {
+                                coroutineScope.launch {
+                                    val res = onBackupToCloud()
+                                    val msg = res.fold(
+                                        onSuccess = { it },
+                                        onFailure = { it.localizedMessage ?: "Cloud backup failed" }
+                                    )
+                                    snackbarHostState.showSnackbar(msg)
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            if (cloudState.isBusy) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(18.dp),
+                                    strokeWidth = 2.dp,
+                                    color = MaterialTheme.colorScheme.onPrimary
+                                )
+                            } else {
+                                Text(strings.backupToCloudButton)
+                            }
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            OutlinedButton(
+                                enabled = !cloudState.isBusy,
+                                onClick = onRestoreFromCloud,
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Text(strings.restoreFromCloudButton)
+                            }
+                            TextButton(
+                                enabled = !cloudState.isBusy,
+                                onClick = {
+                                    onSignOut()
+                                    coroutineScope.launch {
+                                        snackbarHostState.showSnackbar(
+                                            if (strings.isArabic) "تم تسجيل الخروج" else "Signed out"
+                                        )
+                                    }
+                                }
+                            ) {
+                                Text(strings.signOutButton)
+                            }
+                        }
+                    } else {
+                        Text(
+                            text = strings.guestModeLabel,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Button(
+                            onClick = onOpenAuth,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(strings.signInOrRegisterButton)
+                        }
+                    }
+                }
+            }
+
             // Language Card
             Card(
                 modifier = Modifier.fillMaxWidth(),

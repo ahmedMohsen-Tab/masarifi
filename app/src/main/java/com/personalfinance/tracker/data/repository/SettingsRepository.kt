@@ -54,6 +54,11 @@ class SettingsRepository(context: Context) {
         _settings.value = _settings.value.copy(appLockEnabled = enabled)
     }
 
+    fun setAuthOnboardingCompleted(completed: Boolean) {
+        prefs.edit().putBoolean(KEY_AUTH_ONBOARDING_COMPLETED, completed).apply()
+        _settings.value = _settings.value.copy(authOnboardingCompleted = completed)
+    }
+
     fun setReminder(
         enabled: Boolean,
         hour: Int = _settings.value.reminderHour,
@@ -81,7 +86,8 @@ class SettingsRepository(context: Context) {
         appLockEnabled = prefs.getBoolean(KEY_APP_LOCK, false),
         reminderEnabled = prefs.getBoolean(KEY_REMINDER_ENABLED, false),
         reminderHour = prefs.getInt(KEY_REMINDER_HOUR, 21).coerceIn(0, 23),
-        reminderMinute = prefs.getInt(KEY_REMINDER_MINUTE, 0).coerceIn(0, 59)
+        reminderMinute = prefs.getInt(KEY_REMINDER_MINUTE, 0).coerceIn(0, 59),
+        authOnboardingCompleted = prefs.getBoolean(KEY_AUTH_ONBOARDING_COMPLETED, false)
     )
 
     companion object {
@@ -94,5 +100,6 @@ class SettingsRepository(context: Context) {
         private const val KEY_REMINDER_ENABLED = "reminder_enabled"
         private const val KEY_REMINDER_HOUR = "reminder_hour"
         private const val KEY_REMINDER_MINUTE = "reminder_minute"
+        private const val KEY_AUTH_ONBOARDING_COMPLETED = "auth_onboarding_completed"
     }
 }

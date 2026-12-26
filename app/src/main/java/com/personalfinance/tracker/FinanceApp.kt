@@ -1,6 +1,7 @@
 package com.personalfinance.tracker
 
 import android.app.Application
+import com.personalfinance.tracker.data.cloud.CloudAccountManager
 import com.personalfinance.tracker.data.local.AppDatabase
 import com.personalfinance.tracker.data.repository.FinanceRepository
 import com.personalfinance.tracker.data.repository.SettingsRepository
@@ -12,6 +13,10 @@ class FinanceApp : Application() {
 
     val settingsRepository: SettingsRepository by lazy {
         SettingsRepository(this)
+    }
+
+    val cloudAccountManager: CloudAccountManager by lazy {
+        CloudAccountManager(this)
     }
 
     val repository: FinanceRepository by lazy {

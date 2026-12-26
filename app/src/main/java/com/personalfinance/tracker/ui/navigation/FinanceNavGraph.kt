@@ -67,6 +67,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.personalfinance.tracker.data.cloud.CloudAccountManager
 import com.personalfinance.tracker.data.repository.SettingsRepository
 import com.personalfinance.tracker.domain.model.AppSettings
 import com.personalfinance.tracker.domain.model.BackupSnapshot
@@ -81,6 +82,7 @@ import com.personalfinance.tracker.ui.components.MonthSwitcherBar
 import com.personalfinance.tracker.ui.i18n.LocalAppStrings
 import com.personalfinance.tracker.ui.i18n.LocalCurrencyCode
 import com.personalfinance.tracker.ui.screens.AddEditTransactionScreen
+import com.personalfinance.tracker.ui.screens.AuthScreen
 import com.personalfinance.tracker.ui.screens.BudgetScreen
 import com.personalfinance.tracker.ui.screens.DashboardScreen
 import com.personalfinance.tracker.ui.screens.InsightsScreen
@@ -105,6 +107,8 @@ private enum class HomeTab(
     PLANS("Plans", "Goals & Debts", AppIcons.Flag)
 }
 
+private const val AUTH_ONBOARDING_ROUTE = "auth_onboarding"
+private const val AUTH_SETTINGS_ROUTE = "auth_settings"
 private const val HOME_ROUTE = "home"
 private const val INSIGHTS_ROUTE = "insights"
 private const val SETTINGS_ROUTE = "settings"
@@ -120,6 +124,7 @@ fun FinanceNavGraph(
     viewModel: FinanceViewModel,
     settings: AppSettings,
     settingsRepository: SettingsRepository,
+    cloudAccountManager: CloudAccountManager,
     hostActivity: FragmentActivity,
     openAddRequestToken: Int,
     openAddInitialTypeName: String,
@@ -130,18 +135,58 @@ fun FinanceNavGraph(
     val haptic = LocalHapticFeedback.current
     val navController = rememberNavController()
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val cloudState by cloudAccountManager.state.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     val coroutineScope = rememberCoroutineScope()
     val context = LocalContext.current
+
+    val initialDestination = remember {
+        if (settings.authOnboardingCompleted || cloudState.user != null) {
+            HOME_ROUTE
+        } else {
+            AUTH_ONBOARDING_ROUTE
+        }
+    }
+
+    LaunchedEffect(cloudState.user?.uid) {
+        if (cloudState.user != null) {
+            cloudAccountManager.refreshBackupMetadata()
+        }
+    }
+
+    var showDataDialog by rememberSaveable { mutableStateOf(false) }
+    var exportAllTime by rememberSaveable { mutableStateOf(false) }
+    var pendingRestoreSnapshot by remember { mutableStateOf<BackupSnapshot?>(null) }
+
+    val performCloudBackup: suspend () -> Result<String> = {
+        val (jsonText, snapshot) = viewModel.buildJsonBackup()
+        cloudAccountManager.uploadBackup(jsonText, snapshot).map { meta ->
+            if (strings.isArabic) {
+                "تم حفظ النسخة السحابية (${meta.transactionCount} معاملة)"
+            } else {
+                "Cloud backup saved (${meta.transactionCount} transactions, ${meta.walletCount} wallets)"
+            }
+        }
+    }
+
+    val triggerCloudRestore: () -> Unit = {
+        coroutineScope.launch {
+            cloudAccountManager.downloadBackup()
+                .onSuccess { snapshot ->
+                    pendingRestoreSnapshot = snapshot
+                }
+                .onFailure { err ->
+                    snackbarHostState.showSnackbar(
+                        err.localizedMessage ?: "Unable to fetch cloud backup"
+                    )
+                }
+        }
+    }
 
     val pagerState = rememberPagerState(
         initialPage = HomeTab.DASHBOARD.ordinal,
         pageCount = { HomeTab.entries.size }
     )
-
-    var showDataDialog by rememberSaveable { mutableStateOf(false) }
-    var exportAllTime by rememberSaveable { mutableStateOf(false) }
-    var pendingRestoreSnapshot by remember { mutableStateOf<BackupSnapshot?>(null) }
 
     val dashboardListState = rememberLazyListState()
     val historyListState = rememberLazyListState()
@@ -355,10 +400,81 @@ fun FinanceNavGraph(
 
     NavHost(
         navController = navController,
-        startDestination = HOME_ROUTE,
+        startDestination = initialDestination,
         enterTransition = { EnterTransition.None },
         exitTransition = { ExitTransition.None }
     ) {
+        composable(AUTH_ONBOARDING_ROUTE) {
+            AuthScreen(
+                cloudState = cloudState,
+                currentLanguage = settings.language,
+                isFromSettings = false,
+                onLanguageToggle = settingsRepository::setLanguage,
+                onRegister = { name, email, password ->
+                    cloudAccountManager.register(name, email, password).map {
+                        settingsRepository.setAuthOnboardingCompleted(true)
+                        navController.navigate(HOME_ROUTE) {
+                            popUpTo(AUTH_ONBOARDING_ROUTE) { inclusive = true }
+                        }
+                    }
+                },
+                onLogin = { email, password ->
+                    cloudAccountManager.login(email, password).map {
+                        settingsRepository.setAuthOnboardingCompleted(true)
+                        navController.navigate(HOME_ROUTE) {
+                            popUpTo(AUTH_ONBOARDING_ROUTE) { inclusive = true }
+                        }
+                    }
+                },
+                onForgotPassword = { email ->
+                    cloudAccountManager.sendPasswordReset(email)
+                },
+                onContinueOffline = {
+                    settingsRepository.setAuthOnboardingCompleted(true)
+                    navController.navigate(HOME_ROUTE) {
+                        popUpTo(AUTH_ONBOARDING_ROUTE) { inclusive = true }
+                    }
+                },
+                onNavigateBack = {}
+            )
+        }
+
+        composable(
+            route = AUTH_SETTINGS_ROUTE,
+            enterTransition = {
+                slideInHorizontally(animationSpec = tween(180)) { it / 3 } +
+                    fadeIn(animationSpec = tween(180))
+            },
+            exitTransition = {
+                slideOutHorizontally(animationSpec = tween(150)) { it / 3 } +
+                    fadeOut(animationSpec = tween(150))
+            }
+        ) {
+            AuthScreen(
+                cloudState = cloudState,
+                currentLanguage = settings.language,
+                isFromSettings = true,
+                onLanguageToggle = settingsRepository::setLanguage,
+                onRegister = { name, email, password ->
+                    cloudAccountManager.register(name, email, password).map {
+                        settingsRepository.setAuthOnboardingCompleted(true)
+                        navController.popBackStack()
+                    }
+                },
+                onLogin = { email, password ->
+                    cloudAccountManager.login(email, password).map {
+                        settingsRepository.setAuthOnboardingCompleted(true)
+                        navController.popBackStack()
+                    }
+                },
+                onForgotPassword = { email ->
+                    cloudAccountManager.sendPasswordReset(email)
+                },
+                onContinueOffline = { navController.popBackStack() },
+                onNavigateBack = { navController.popBackStack() }
+            )
+        }
+
         composable(HOME_ROUTE) {
             BackHandler(enabled = pagerState.currentPage != HomeTab.DASHBOARD.ordinal) {
                 jumpToTab(HomeTab.DASHBOARD)
@@ -586,6 +702,7 @@ fun FinanceNavGraph(
         ) {
             SettingsScreen(
                 settings = settings,
+                cloudState = cloudState,
                 hostActivity = hostActivity,
                 onLanguageChange = settingsRepository::setLanguage,
                 onCurrencyChange = settingsRepository::setCurrency,
@@ -593,6 +710,13 @@ fun FinanceNavGraph(
                 onHideBalancesChange = settingsRepository::setHideBalances,
                 onAppLockChange = settingsRepository::setAppLockEnabled,
                 onReminderChange = settingsRepository::setReminder,
+                onOpenAuth = { navController.navigate(AUTH_SETTINGS_ROUTE) },
+                onBackupToCloud = performCloudBackup,
+                onRestoreFromCloud = {
+                    navController.popBackStack()
+                    triggerCloudRestore()
+                },
+                onSignOut = cloudAccountManager::signOut,
                 onNavigateBack = { navController.popBackStack() }
             )
         }
@@ -649,6 +773,52 @@ fun FinanceNavGraph(
                     modifier = Modifier.verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
+                    Text(
+                        text = strings.accountCloudTitle,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    if (cloudState.user != null) {
+                        Button(
+                            enabled = !cloudState.isBusy,
+                            onClick = {
+                                showDataDialog = false
+                                coroutineScope.launch {
+                                    val msg = performCloudBackup().fold(
+                                        onSuccess = { it },
+                                        onFailure = { it.localizedMessage ?: "Cloud backup failed" }
+                                    )
+                                    snackbarHostState.showSnackbar(msg)
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(strings.backupToCloudButton)
+                        }
+                        OutlinedButton(
+                            enabled = !cloudState.isBusy,
+                            onClick = {
+                                showDataDialog = false
+                                triggerCloudRestore()
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(strings.restoreFromCloudButton)
+                        }
+                    } else {
+                        OutlinedButton(
+                            onClick = {
+                                showDataDialog = false
+                                navController.navigate(AUTH_SETTINGS_ROUTE)
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(strings.signInOrRegisterButton)
+                        }
+                    }
+
+                    HorizontalDivider(modifier = Modifier.padding(vertical = 2.dp))
+
                     Text(
                         text = strings.pdfReportSection,
                         style = MaterialTheme.typography.titleSmall,
