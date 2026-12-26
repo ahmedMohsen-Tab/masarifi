@@ -509,6 +509,62 @@ object AppIcons {
         }
     }
 
+    val Camera: ImageVector by lazy {
+        icon24("Camera") {
+            path(fill = SolidColor(Color.Black)) {
+                moveTo(9f, 2f); lineTo(7.17f, 4f); horizontalLineTo(4f)
+                curveTo(2.9f, 4f, 2f, 4.9f, 2f, 6f)
+                verticalLineTo(18f)
+                curveTo(2f, 19.1f, 2.9f, 20f, 4f, 20f)
+                horizontalLineTo(20f)
+                curveTo(21.1f, 20f, 22f, 19.1f, 22f, 18f)
+                verticalLineTo(6f)
+                curveTo(22f, 4.9f, 21.1f, 4f, 20f, 4f)
+                horizontalLineTo(16.83f); lineTo(15f, 2f); close()
+                moveTo(12f, 17f)
+                curveTo(9.24f, 17f, 7f, 14.76f, 7f, 12f)
+                curveTo(7f, 9.24f, 9.24f, 7f, 12f, 7f)
+                curveTo(14.76f, 7f, 17f, 9.24f, 17f, 12f)
+                curveTo(17f, 14.76f, 14.76f, 17f, 12f, 17f)
+                close()
+            }
+            path(fill = SolidColor(Color.Black)) {
+                moveTo(12f, 9f)
+                arcTo(3f, 3f, 0f, true, true, 12f, 15f)
+                arcTo(3f, 3f, 0f, true, true, 12f, 9f)
+                close()
+            }
+        }
+    }
+
+    val Photo: ImageVector by lazy {
+        icon24("Photo") {
+            path(fill = SolidColor(Color.Black)) {
+                moveTo(21f, 19f); verticalLineTo(5f)
+                curveTo(21f, 3.9f, 20.1f, 3f, 19f, 3f)
+                horizontalLineTo(5f)
+                curveTo(3.9f, 3f, 3f, 3.9f, 3f, 5f)
+                verticalLineTo(19f)
+                curveTo(3f, 20.1f, 3.9f, 21f, 5f, 21f)
+                horizontalLineTo(19f)
+                curveTo(20.1f, 21f, 21f, 20.1f, 21f, 19f)
+                close()
+                moveTo(8.5f, 13.5f); lineTo(11f, 16.51f); lineTo(14.5f, 12f); lineTo(19f, 18f)
+                horizontalLineTo(5f); close()
+            }
+        }
+    }
+
+    val Insights: ImageVector by lazy {
+        icon24("Insights") {
+            path(fill = SolidColor(Color.Black)) {
+                moveTo(5f, 9.2f); horizontalLineTo(8f); verticalLineTo(19f); horizontalLineTo(5f); close()
+                moveTo(10.6f, 5f); horizontalLineTo(13.4f); verticalLineTo(19f); horizontalLineTo(10.6f); close()
+                moveTo(16.2f, 13f); horizontalLineTo(19f); verticalLineTo(19f); horizontalLineTo(16.2f); close()
+            }
+        }
+    }
+
     private inline fun icon24(
         name: String,
         block: ImageVector.Builder.() -> Unit

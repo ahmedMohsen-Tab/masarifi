@@ -163,4 +163,29 @@ class FinanceCalculatorTest {
         assertTrue(same!!.isSame)
         assertEquals(0, same.percentChange)
     }
+
+    @Test
+    fun calculatePeriodInsights_computesAvgDailyBiggestExpenseAndTopDay() {
+        val start = LocalDate.of(2026, 12, 1)
+        val end = LocalDate.of(2026, 12, 10) // 10 days inclusive
+        val txs = listOf(
+            Transaction(1L, TransactionType.INCOME, 500_000L, Category.SALARY, Category.SALARY.name, 1L, null, "Salary", LocalDate.of(2026, 12, 1)),
+            Transaction(2L, TransactionType.EXPENSE, 40_000L, Category.FOOD, Category.FOOD.name, 1L, null, "Lunch", LocalDate.of(2026, 12, 2)),
+            Transaction(3L, TransactionType.EXPENSE, 60_000L, Category.TRANSPORT, Category.TRANSPORT.name, 1L, null, "Fuel", LocalDate.of(2026, 12, 2)),
+            Transaction(4L, TransactionType.EXPENSE, 80_000L, Category.BILLS, Category.BILLS.name, 1L, null, "Electricity", LocalDate.of(2026, 12, 5)),
+            Transaction(5L, TransactionType.TRANSFER, 200_000L, Category.OTHER, CategoryItem.TRANSFER_CATEGORY.key, 1L, 2L, "ATM", LocalDate.of(2026, 12, 6)),
+            Transaction(6L, TransactionType.EXPENSE, 900_000L, Category.SHOPPING, Category.SHOPPING.name, 1L, null, "Outside range", LocalDate.of(2026, 11, 20))
+        )
+
+        val insights = FinanceCalculator.calculatePeriodInsights(txs, start, end)
+        assertEquals(10L, insights.dayCount)
+        assertEquals(500_000L, insights.totalIncomeMinor)
+        assertEquals(180_000L, insights.totalExpenseMinor)
+        assertEquals(320_000L, insights.netBalanceMinor)
+        assertEquals(18_000L, insights.averageDailySpendMinor)
+        assertEquals(5, insights.transactionCount)
+        assertEquals(4L, insights.biggestExpense?.id)
+        assertEquals(LocalDate.of(2026, 12, 2), insights.highestSpendingDay)
+        assertEquals(100_000L, insights.highestSpendingDayMinor)
+    }
 }

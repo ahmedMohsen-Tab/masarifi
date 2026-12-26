@@ -1,6 +1,12 @@
 package com.personalfinance.tracker.ui.screens
 
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -11,9 +17,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -21,6 +29,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.DateRange
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.DatePicker
@@ -30,6 +39,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -46,13 +56,20 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import com.personalfinance.tracker.data.local.ReceiptStorage
 import com.personalfinance.tracker.domain.model.Category
 import com.personalfinance.tracker.domain.model.CategoryItem
 import com.personalfinance.tracker.domain.model.CategoryScope
@@ -66,6 +83,10 @@ import com.personalfinance.tracker.ui.components.composeColor
 import com.personalfinance.tracker.ui.components.icon
 import com.personalfinance.tracker.ui.i18n.LocalAppStrings
 import com.personalfinance.tracker.ui.i18n.LocalCurrencyCode
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
@@ -82,6 +103,7 @@ fun AddEditTransactionScreen(
     wallets: List<Wallet>,
     loadTransaction: suspend (Long) -> Transaction?,
     onCreateCustomCategory: (displayName: String, colorArgb: Long, scope: CategoryScope) -> String,
+    onExternalActivityStarting: () -> Unit,
     onSave: (
         id: Long,
         type: TransactionType,
@@ -90,7 +112,8 @@ fun AddEditTransactionScreen(
         walletId: Long,
         toWalletId: Long?,
         note: String,
-        date: LocalDate
+        date: LocalDate,
+        receiptPath: String?
     ) -> Unit,
     onDelete: (Transaction) -> Unit,
     onDuplicate: (Transaction) -> Unit,
@@ -98,6 +121,8 @@ fun AddEditTransactionScreen(
 ) {
     val strings = LocalAppStrings.current
     val currency = LocalCurrencyCode.current
+    val context = LocalContext.current
+    val coroutineScope = rememberCoroutineScope()
     val fullDateFormatter = remember(strings.locale) {
         DateTimeFormatter.ofPattern("EEE, MMM d, yyyy", strings.locale)
     }
@@ -127,12 +152,58 @@ fun AddEditTransactionScreen(
         mutableLongStateOf(secondWalletId)
     }
     var noteText by rememberSaveable(transactionId) { mutableStateOf("") }
+    var receiptPath by rememberSaveable(transactionId) { mutableStateOf<String?>(null) }
+    var pendingCameraPath by rememberSaveable(transactionId) { mutableStateOf<String?>(null) }
+    var showReceiptPreview by rememberSaveable(transactionId) { mutableStateOf(false) }
     var selectedEpochDay by rememberSaveable(transactionId) {
         mutableLongStateOf(LocalDate.now().toEpochDay())
     }
     var showDatePicker by rememberSaveable(transactionId) { mutableStateOf(false) }
     var showNewCategoryDialog by rememberSaveable(transactionId) { mutableStateOf(false) }
     var isSubmitting by remember { mutableStateOf(false) }
+
+    val pickGalleryLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent()
+    ) { uri: Uri? ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        coroutineScope.launch {
+            val savedPath = withContext(Dispatchers.IO) {
+                ReceiptStorage.saveFromUri(context, uri)
+            }
+            if (savedPath != null) {
+                receiptPath = savedPath
+            }
+        }
+    }
+
+    val takePhotoLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.TakePicture()
+    ) { success: Boolean ->
+        val path = pendingCameraPath
+        pendingCameraPath = null
+        if (path == null) return@rememberLauncherForActivityResult
+        coroutineScope.launch {
+            val finalized = withContext(Dispatchers.IO) {
+                val file = File(path)
+                if (success) {
+                    ReceiptStorage.finalizeCameraFile(file)
+                } else {
+                    file.delete()
+                    null
+                }
+            }
+            if (finalized != null) {
+                receiptPath = finalized
+            }
+        }
+    }
+
+    var receiptThumb by remember { mutableStateOf<ImageBitmap?>(null) }
+    LaunchedEffect(receiptPath) {
+        receiptThumb = withContext(Dispatchers.IO) {
+            ReceiptStorage.decodeBitmap(receiptPath, maxDimension = 720)?.asImageBitmap()
+        }
+    }
 
     val selectedType = TransactionType.fromNameOrDefault(selectedTypeName)
     val selectedDate = LocalDate.ofEpochDay(selectedEpochDay)
@@ -159,6 +230,7 @@ fun AddEditTransactionScreen(
                     selectedWalletId = loaded.walletId
                     selectedToWalletId = loaded.toWalletId ?: secondWalletId
                     noteText = loaded.note
+                    receiptPath = loaded.receiptPath
                     selectedEpochDay = loaded.date.toEpochDay()
                     hasLoadedExisting = true
                 }
@@ -485,6 +557,98 @@ fun AddEditTransactionScreen(
                 maxLines = 2
             )
 
+            // Receipt Photo Attachment
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = strings.receiptPhotoTitle,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold
+                )
+
+                val thumb = receiptThumb
+                if (thumb != null) {
+                    OutlinedCard(
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(10.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Image(
+                                bitmap = thumb,
+                                contentDescription = strings.receiptPhotoTitle,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(160.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .clickable { showReceiptPreview = true }
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = strings.tapToViewReceipt,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                TextButton(
+                                    onClick = {
+                                        val old = receiptPath
+                                        receiptPath = null
+                                        if (existingTransaction?.receiptPath != old) {
+                                            ReceiptStorage.deleteQuietly(old)
+                                        }
+                                    }
+                                ) {
+                                    Text(strings.removePhoto)
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        OutlinedButton(
+                            onClick = {
+                                val (file, uri) = ReceiptStorage.createCameraCaptureTarget(context)
+                                pendingCameraPath = file.absolutePath
+                                onExternalActivityStarting()
+                                takePhotoLauncher.launch(uri)
+                            },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(
+                                imageVector = AppIcons.Camera,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(strings.takePhoto)
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                onExternalActivityStarting()
+                                pickGalleryLauncher.launch("image/*")
+                            },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(
+                                imageVector = AppIcons.Photo,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(strings.pickGallery)
+                        }
+                    }
+                }
+            }
+
             Spacer(modifier = Modifier.height(4.dp))
 
             Button(
@@ -514,7 +678,8 @@ fun AddEditTransactionScreen(
                         selectedWalletId,
                         if (selectedType == TransactionType.TRANSFER) selectedToWalletId else null,
                         noteText,
-                        selectedDate
+                        selectedDate,
+                        receiptPath
                     )
                     onNavigateBack()
                 },
@@ -578,6 +743,31 @@ fun AddEditTransactionScreen(
                 val createdKey = onCreateCustomCategory(name, color, scope)
                 selectedCategoryKey = createdKey
                 showNewCategoryDialog = false
+            }
+        )
+    }
+
+    if (showReceiptPreview && receiptThumb != null) {
+        AlertDialog(
+            onDismissRequest = { showReceiptPreview = false },
+            title = { Text(strings.receiptPhotoTitle) },
+            text = {
+                Box(modifier = Modifier.fillMaxWidth()) {
+                    Image(
+                        bitmap = receiptThumb!!,
+                        contentDescription = strings.receiptPhotoTitle,
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(360.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showReceiptPreview = false }) {
+                    Text(strings.close)
+                }
             }
         )
     }

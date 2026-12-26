@@ -11,5 +11,6 @@ data class Transaction(
     val walletId: Long = Wallet.DEFAULT_WALLET_ID,
     val toWalletId: Long? = null,
     val note: String,
-    val date: LocalDate
+    val date: LocalDate,
+    val receiptPath: String? = null
 )

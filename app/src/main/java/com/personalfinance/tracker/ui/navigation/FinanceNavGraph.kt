@@ -21,6 +21,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material3.AlertDialog
@@ -79,6 +81,7 @@ import com.personalfinance.tracker.ui.i18n.LocalCurrencyCode
 import com.personalfinance.tracker.ui.screens.AddEditTransactionScreen
 import com.personalfinance.tracker.ui.screens.BudgetScreen
 import com.personalfinance.tracker.ui.screens.DashboardScreen
+import com.personalfinance.tracker.ui.screens.InsightsScreen
 import com.personalfinance.tracker.ui.screens.PlansScreen
 import com.personalfinance.tracker.ui.screens.SettingsScreen
 import com.personalfinance.tracker.ui.screens.TransactionsScreen
@@ -101,6 +104,7 @@ private enum class HomeTab(
 }
 
 private const val HOME_ROUTE = "home"
+private const val INSIGHTS_ROUTE = "insights"
 private const val SETTINGS_ROUTE = "settings"
 private const val ADD_EDIT_ROUTE = "add_edit/{transactionId}?type={initialType}"
 private fun addEditRoute(
@@ -139,6 +143,25 @@ fun FinanceNavGraph(
     val historyListState = rememberLazyListState()
     val budgetListState = rememberLazyListState()
     val plansListState = rememberLazyListState()
+
+    val createPdfLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/pdf")
+    ) { uri: Uri? ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        coroutineScope.launch {
+            val resultMessage = try {
+                withContext(Dispatchers.IO) {
+                    context.contentResolver.openOutputStream(uri)?.use { stream ->
+                        viewModel.writeMonthlyPdfReport(stream)
+                    } ?: error("Unable to open destination PDF file")
+                }
+                if (strings.isArabic) "تم تصدير تقرير PDF بنجاح" else "Monthly PDF report saved"
+            } catch (e: Exception) {
+                "PDF export failed: ${e.localizedMessage ?: "unknown error"}"
+            }
+            snackbarHostState.showSnackbar(resultMessage)
+        }
+    }
 
     val createCsvLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("text/csv")
@@ -363,6 +386,12 @@ fun FinanceNavGraph(
                                 }
                             },
                             actions = {
+                                IconButton(onClick = { navController.navigate(INSIGHTS_ROUTE) }) {
+                                    Icon(
+                                        imageVector = AppIcons.Insights,
+                                        contentDescription = strings.titleInsights
+                                    )
+                                }
                                 IconButton(onClick = settingsRepository::toggleHideBalances) {
                                     Icon(
                                         imageVector = if (settings.hideBalances) {
@@ -511,6 +540,29 @@ fun FinanceNavGraph(
         }
 
         composable(
+            route = INSIGHTS_ROUTE,
+            enterTransition = {
+                slideInHorizontally(animationSpec = tween(180)) { it / 3 } +
+                    fadeIn(animationSpec = tween(180))
+            },
+            exitTransition = {
+                slideOutHorizontally(animationSpec = tween(150)) { it / 3 } +
+                    fadeOut(animationSpec = tween(150))
+            }
+        ) {
+            InsightsScreen(
+                uiState = uiState,
+                onRangeChange = viewModel::updateInsightRange,
+                onExportPdfClick = {
+                    onExternalActivityStarting()
+                    createPdfLauncher.launch("masarifi_statement_${uiState.selectedMonth}.pdf")
+                },
+                onTransactionClick = openTransactionEditor,
+                onNavigateBack = { navController.popBackStack() }
+            )
+        }
+
+        composable(
             route = SETTINGS_ROUTE,
             enterTransition = {
                 slideInHorizontally(animationSpec = tween(180)) { it / 3 } +
@@ -567,6 +619,7 @@ fun FinanceNavGraph(
                 onCreateCustomCategory = { name, color, scope ->
                     viewModel.saveCustomCategory(null, name, color, scope)
                 },
+                onExternalActivityStarting = onExternalActivityStarting,
                 onSave = viewModel::saveTransaction,
                 onDelete = handleDeleteWithUndo,
                 onDuplicate = handleDuplicateWithUndo,
@@ -580,13 +633,34 @@ fun FinanceNavGraph(
             onDismissRequest = { showDataDialog = false },
             title = { Text(strings.dataAndBackup) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Text(
+                        text = strings.pdfReportSection,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Button(
+                        onClick = {
+                            showDataDialog = false
+                            onExternalActivityStarting()
+                            createPdfLauncher.launch("masarifi_statement_${uiState.selectedMonth}.pdf")
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("${strings.exportMonthlyPdf} (${uiState.selectedMonth})")
+                    }
+
+                    HorizontalDivider(modifier = Modifier.padding(vertical = 2.dp))
+
                     Text(
                         text = strings.fullBackupJson,
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold
                     )
-                    Button(
+                    OutlinedButton(
                         onClick = {
                             showDataDialog = false
                             onExternalActivityStarting()

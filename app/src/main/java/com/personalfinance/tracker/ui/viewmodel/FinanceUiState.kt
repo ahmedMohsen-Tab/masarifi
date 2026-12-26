@@ -5,9 +5,11 @@ import com.personalfinance.tracker.domain.model.BudgetProgress
 import com.personalfinance.tracker.domain.model.BudgetStatus
 import com.personalfinance.tracker.domain.model.CategoryItem
 import com.personalfinance.tracker.domain.model.DebtRecord
+import com.personalfinance.tracker.domain.model.InsightRange
 import com.personalfinance.tracker.domain.model.MonthComparison
 import com.personalfinance.tracker.domain.model.MonthlySummary
 import com.personalfinance.tracker.domain.model.MonthlyTrendPoint
+import com.personalfinance.tracker.domain.model.PeriodInsights
 import com.personalfinance.tracker.domain.model.RecurringItem
 import com.personalfinance.tracker.domain.model.SavingsGoal
 import com.personalfinance.tracker.domain.model.Transaction
@@ -42,6 +44,21 @@ data class FinanceUiState(
     val totalOwedToMeMinor: Long = 0L,
     val totalIOweMinor: Long = 0L,
     val sixMonthTrend: List<MonthlyTrendPoint> = emptyList(),
+    val insightRange: InsightRange = InsightRange.LAST_30_DAYS,
+    val periodInsights: PeriodInsights = PeriodInsights(
+        startDate = LocalDate.now().minusDays(29),
+        endDate = LocalDate.now(),
+        dayCount = 30L,
+        totalIncomeMinor = 0L,
+        totalExpenseMinor = 0L,
+        netBalanceMinor = 0L,
+        averageDailySpendMinor = 0L,
+        transactionCount = 0,
+        biggestExpense = null,
+        highestSpendingDay = null,
+        highestSpendingDayMinor = 0L,
+        categoryBreakdowns = emptyList()
+    ),
     val monthlyTransactions: List<Transaction> = emptyList(),
     val recentTransactions: List<Transaction> = emptyList(),
     val groupedFilteredTransactions: List<DateTransactionGroup> = emptyList(),

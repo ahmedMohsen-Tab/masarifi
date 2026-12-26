@@ -13,6 +13,7 @@ import com.personalfinance.tracker.domain.model.CategoryItem
 import com.personalfinance.tracker.domain.model.CategoryScope
 import com.personalfinance.tracker.domain.model.DebtDirection
 import com.personalfinance.tracker.domain.model.DebtRecord
+import com.personalfinance.tracker.domain.model.InsightRange
 import com.personalfinance.tracker.domain.model.MonthlySummary
 import com.personalfinance.tracker.domain.model.RecurringItem
 import com.personalfinance.tracker.domain.model.SavingsGoal
@@ -25,6 +26,8 @@ import com.personalfinance.tracker.domain.util.CsvImportResult
 import com.personalfinance.tracker.domain.util.CsvImporter
 import com.personalfinance.tracker.domain.util.FinanceCalculator
 import com.personalfinance.tracker.domain.util.MoneyFormatter
+import com.personalfinance.tracker.report.PdfReportGenerator
+import java.io.OutputStream
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -73,6 +76,7 @@ class FinanceViewModel(
 
     private val selectedMonthFlow = MutableStateFlow(YearMonth.now())
     private val filterStateFlow = MutableStateFlow(FilterState())
+    private val insightRangeFlow = MutableStateFlow(InsightRange.LAST_30_DAYS)
 
     private val _alerts = MutableSharedFlow<String>(extraBufferCapacity = 4)
     val alerts: SharedFlow<String> = _alerts.asSharedFlow()
@@ -110,8 +114,9 @@ class FinanceViewModel(
     val uiState: StateFlow<FinanceUiState> = combine(
         coreDataFlow,
         planningDataFlow,
-        filterStateFlow
-    ) { core, planning, filters ->
+        filterStateFlow,
+        insightRangeFlow
+    ) { core, planning, filters, insightRange ->
         val budgetsMap = planning.budgets
         val allTimeBalance = planning.allTimeBalance
         val month = core.month
@@ -224,9 +229,23 @@ class FinanceViewModel(
             .filter { !it.isFullyPaid && it.direction == DebtDirection.I_OWE }
             .fold(0L) { acc, d -> acc + d.remainingMinorUnits }
 
+        val todayDate = LocalDate.now()
+        val (insightStart, insightEnd) = when (insightRange) {
+            InsightRange.THIS_WEEK -> Pair(todayDate.minusDays(6), todayDate)
+            InsightRange.LAST_30_DAYS -> Pair(todayDate.minusDays(29), todayDate)
+            InsightRange.SELECTED_MONTH -> Pair(month.atDay(1), month.atEndOfMonth())
+            InsightRange.THIS_YEAR -> Pair(LocalDate.of(todayDate.year, 1, 1), todayDate)
+        }
+        val periodInsights = FinanceCalculator.calculatePeriodInsights(
+            allTransactions = core.allTransactions,
+            startDate = insightStart,
+            endDate = insightEnd,
+            allCategories = allCategories
+        )
+
         FinanceUiState(
             selectedMonth = month,
-            today = LocalDate.now(),
+            today = todayDate,
             allTimeNetBalanceMinor = allTimeBalance,
             monthComparison = monthComparison,
             wallets = core.wallets,
@@ -241,6 +260,8 @@ class FinanceViewModel(
             totalOwedToMeMinor = totalOwedToMe,
             totalIOweMinor = totalIOwe,
             sixMonthTrend = sixMonthTrend,
+            insightRange = insightRange,
+            periodInsights = periodInsights,
             monthlyTransactions = monthlyTransactions,
             recentTransactions = monthlyTransactions.take(5),
             groupedFilteredTransactions = grouped,
@@ -296,6 +317,10 @@ class FinanceViewModel(
         filterStateFlow.value = FilterState()
     }
 
+    fun updateInsightRange(range: InsightRange) {
+        insightRangeFlow.value = range
+    }
+
     suspend fun getTransactionById(id: Long): Transaction? {
         return repository.getTransactionById(id)
     }
@@ -308,7 +333,8 @@ class FinanceViewModel(
         walletId: Long,
         toWalletId: Long?,
         note: String,
-        date: LocalDate
+        date: LocalDate,
+        receiptPath: String? = null
     ) {
         viewModelScope.launch {
             val targetMonth = YearMonth.from(date)
@@ -338,7 +364,8 @@ class FinanceViewModel(
                     walletId = walletId,
                     toWalletId = if (type == TransactionType.TRANSFER) toWalletId else null,
                     note = note.trim(),
-                    date = date
+                    date = date,
+                    receiptPath = receiptPath
                 )
             )
 
@@ -660,6 +687,24 @@ class FinanceViewModel(
         val wallets = repository.getWalletsOnce()
         val currencyCode = settingsRepository.current().currency.code
         return CsvExporter.buildCsv(transactions, allCats, wallets, currencyCode)
+    }
+
+    suspend fun writeMonthlyPdfReport(outputStream: OutputStream) {
+        val month = selectedMonthFlow.value
+        val transactions = repository.getTransactionsForMonthOnce(month)
+        val allCats = CategoryItem.BUILT_IN + repository.getCustomCategoriesOnce()
+        val wallets = repository.getWalletsOnce()
+        val currencyCode = settingsRepository.current().currency.code
+        val summary = FinanceCalculator.calculateMonthlySummary(transactions, allCats)
+        PdfReportGenerator.writeMonthlyReport(
+            outputStream = outputStream,
+            month = month,
+            summary = summary,
+            transactions = transactions,
+            allCategories = allCats,
+            wallets = wallets,
+            currencyCode = currencyCode
+        )
     }
 
     suspend fun buildJsonBackup(): Pair<String, BackupSnapshot> {

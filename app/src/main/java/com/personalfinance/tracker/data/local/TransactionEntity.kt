@@ -24,7 +24,8 @@ data class TransactionEntity(
     val dateEpochDay: Long,
     @ColumnInfo(defaultValue = "1")
     val walletId: Long = Wallet.DEFAULT_WALLET_ID,
-    val toWalletId: Long? = null
+    val toWalletId: Long? = null,
+    val receiptPath: String? = null
 )
 
 fun TransactionEntity.toDomain(): Transaction = Transaction(
@@ -36,7 +37,8 @@ fun TransactionEntity.toDomain(): Transaction = Transaction(
     walletId = walletId,
     toWalletId = toWalletId,
     note = note,
-    date = LocalDate.ofEpochDay(dateEpochDay)
+    date = LocalDate.ofEpochDay(dateEpochDay),
+    receiptPath = receiptPath
 )
 
 fun Transaction.toEntity(): TransactionEntity = TransactionEntity(
@@ -47,5 +49,6 @@ fun Transaction.toEntity(): TransactionEntity = TransactionEntity(
     note = note,
     dateEpochDay = date.toEpochDay(),
     walletId = walletId,
-    toWalletId = toWalletId
+    toWalletId = toWalletId,
+    receiptPath = receiptPath
 )

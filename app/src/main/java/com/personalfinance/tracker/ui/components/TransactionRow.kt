@@ -107,16 +107,28 @@ fun TransactionRow(
         Spacer(modifier = Modifier.width(12.dp))
 
         Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = if (transaction.type == TransactionType.TRANSFER) {
-                    walletLabel
-                } else {
-                    strings.localizeCategory(effectiveCategory)
-                },
-                style = MaterialTheme.typography.titleMedium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = if (transaction.type == TransactionType.TRANSFER) {
+                        walletLabel
+                    } else {
+                        strings.localizeCategory(effectiveCategory)
+                    },
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false)
+                )
+                if (!transaction.receiptPath.isNullOrBlank()) {
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Icon(
+                        imageVector = AppIcons.Photo,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(15.dp)
+                    )
+                }
+            }
             val subtitleParts = buildList {
                 if (transaction.note.isNotBlank()) add(transaction.note)
                 if (transaction.type != TransactionType.TRANSFER && walletLabel.isNotBlank()) {

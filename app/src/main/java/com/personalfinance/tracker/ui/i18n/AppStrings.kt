@@ -150,7 +150,25 @@ data class AppStrings(
     val themeDark: String,
     val hideBalancesTitle: String,
     val hideBalancesSubtitle: String,
-    val toggleHideBalancesDesc: String
+    val toggleHideBalancesDesc: String,
+    val titleInsights: String,
+    val rangeThisWeek: String,
+    val rangeLast30Days: String,
+    val rangeSelectedMonth: String,
+    val rangeThisYear: String,
+    val keyHighlights: String,
+    val avgDailySpend: String,
+    val biggestExpense: String,
+    val highestSpendingDay: String,
+    val totalTransactionsLabel: String,
+    val noExpensesInPeriod: String,
+    val pdfReportSection: String,
+    val exportMonthlyPdf: String,
+    val receiptPhotoTitle: String,
+    val takePhoto: String,
+    val pickGallery: String,
+    val removePhoto: String,
+    val tapToViewReceipt: String
 ) {
     fun localizeType(type: TransactionType): String = when (type) {
         TransactionType.INCOME -> income
@@ -328,7 +346,25 @@ val EnglishStrings = AppStrings(
     themeDark = "Dark",
     hideBalancesTitle = "Hide Balances",
     hideBalancesSubtitle = "Mask amounts on screen and in the home widget for privacy.",
-    toggleHideBalancesDesc = "Toggle hide balances"
+    toggleHideBalancesDesc = "Toggle hide balances",
+    titleInsights = "Smart Insights",
+    rangeThisWeek = "Last 7 Days",
+    rangeLast30Days = "Last 30 Days",
+    rangeSelectedMonth = "Selected Month",
+    rangeThisYear = "This Year",
+    keyHighlights = "Key Highlights",
+    avgDailySpend = "Average Daily Spend",
+    biggestExpense = "Biggest Expense",
+    highestSpendingDay = "Highest-Spending Day",
+    totalTransactionsLabel = "Transactions",
+    noExpensesInPeriod = "No expenses in this period yet.",
+    pdfReportSection = "PDF Statement",
+    exportMonthlyPdf = "Export Monthly PDF Report (.pdf)",
+    receiptPhotoTitle = "Receipt Photo (optional)",
+    takePhoto = "Camera",
+    pickGallery = "Gallery",
+    removePhoto = "Remove",
+    tapToViewReceipt = "Tap photo to view full screen"
 )
 
 val ArabicStrings = AppStrings(
@@ -469,7 +505,25 @@ val ArabicStrings = AppStrings(
     themeDark = "داكن",
     hideBalancesTitle = "إخفاء الأرصدة",
     hideBalancesSubtitle = "إخفاء المبالغ على الشاشة وفي ويدجت الشاشة الرئيسية للخصوصية.",
-    toggleHideBalancesDesc = "إخفاء أو إظهار الأرصدة"
+    toggleHideBalancesDesc = "إخفاء أو إظهار الأرصدة",
+    titleInsights = "تحليلات ذكية",
+    rangeThisWeek = "آخر 7 أيام",
+    rangeLast30Days = "آخر 30 يوماً",
+    rangeSelectedMonth = "الشهر المحدد",
+    rangeThisYear = "هذا العام",
+    keyHighlights = "أبرز المؤشرات",
+    avgDailySpend = "متوسط الإنفاق اليومي",
+    biggestExpense = "أكبر مصروف",
+    highestSpendingDay = "أعلى يوم إنفاقاً",
+    totalTransactionsLabel = "عدد المعاملات",
+    noExpensesInPeriod = "لا توجد مصاريف خلال هذه الفترة بعد.",
+    pdfReportSection = "تقرير PDF",
+    exportMonthlyPdf = "تصدير كشف شهري (.pdf)",
+    receiptPhotoTitle = "صورة الإيصال (اختياري)",
+    takePhoto = "الكاميرا",
+    pickGallery = "المعرض",
+    removePhoto = "إزالة",
+    tapToViewReceipt = "اضغط على الصورة للتكبير"
 )
 
 fun stringsFor(language: AppLanguage): AppStrings = when (language) {

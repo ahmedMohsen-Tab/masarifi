@@ -7,12 +7,15 @@ import com.personalfinance.tracker.domain.model.CategorySpending
 import com.personalfinance.tracker.domain.model.MonthComparison
 import com.personalfinance.tracker.domain.model.MonthlySummary
 import com.personalfinance.tracker.domain.model.MonthlyTrendPoint
+import com.personalfinance.tracker.domain.model.PeriodInsights
 import com.personalfinance.tracker.domain.model.Transaction
 import com.personalfinance.tracker.domain.model.TransactionType
 import com.personalfinance.tracker.domain.model.Wallet
 import com.personalfinance.tracker.domain.model.WalletBalance
 import java.math.BigInteger
+import java.time.LocalDate
 import java.time.YearMonth
+import java.time.temporal.ChronoUnit
 
 /**
  * Pure integer financial calculations (no Float or Double currency math, overflow-safe via BigInteger).
@@ -227,6 +230,53 @@ object FinanceCalculator {
                 expenseMinor = expenseMap[ym] ?: 0L
             )
         }
+    }
+
+    /**
+     * Computes exact integer financial insights over an inclusive date range from startDate to endDate.
+     */
+    fun calculatePeriodInsights(
+        allTransactions: List<Transaction>,
+        startDate: LocalDate,
+        endDate: LocalDate,
+        allCategories: List<CategoryItem> = CategoryItem.BUILT_IN
+    ): PeriodInsights {
+        val inRange = allTransactions.filter { tx ->
+            !tx.date.isBefore(startDate) && !tx.date.isAfter(endDate)
+        }
+        val summary = calculateMonthlySummary(inRange, allCategories)
+        val dayCount = (ChronoUnit.DAYS.between(startDate, endDate) + 1L).coerceAtLeast(1L)
+        val avgDailySpend = summary.totalExpenseMinor / dayCount
+
+        var biggestExpense: Transaction? = null
+        val spentByDay = mutableMapOf<LocalDate, Long>()
+
+        for (tx in inRange) {
+            if (tx.type == TransactionType.EXPENSE) {
+                if (biggestExpense == null || tx.amountMinorUnits > biggestExpense.amountMinorUnits) {
+                    biggestExpense = tx
+                }
+                val cur = spentByDay[tx.date] ?: 0L
+                spentByDay[tx.date] = saturatingAdd(cur, tx.amountMinorUnits)
+            }
+        }
+
+        val topDayEntry = spentByDay.entries.maxByOrNull { it.value }
+
+        return PeriodInsights(
+            startDate = startDate,
+            endDate = endDate,
+            dayCount = dayCount,
+            totalIncomeMinor = summary.totalIncomeMinor,
+            totalExpenseMinor = summary.totalExpenseMinor,
+            netBalanceMinor = summary.netBalanceMinor,
+            averageDailySpendMinor = avgDailySpend,
+            transactionCount = inRange.size,
+            biggestExpense = biggestExpense,
+            highestSpendingDay = topDayEntry?.key,
+            highestSpendingDayMinor = topDayEntry?.value ?: 0L,
+            categoryBreakdowns = summary.categoryBreakdowns
+        )
     }
 
     private fun saturatingAdd(a: Long, b: Long): Long = try {
