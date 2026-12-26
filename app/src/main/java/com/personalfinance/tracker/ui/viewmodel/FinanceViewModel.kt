@@ -17,6 +17,7 @@ import com.personalfinance.tracker.domain.model.InsightRange
 import com.personalfinance.tracker.domain.model.MonthlySummary
 import com.personalfinance.tracker.domain.model.RecurringItem
 import com.personalfinance.tracker.domain.model.SavingsGoal
+import com.personalfinance.tracker.domain.model.SplitBillBreakdown
 import com.personalfinance.tracker.domain.model.Transaction
 import com.personalfinance.tracker.domain.model.TransactionType
 import com.personalfinance.tracker.domain.model.Wallet
@@ -50,7 +51,8 @@ private data class FilterState(
     val searchQuery: String = "",
     val typeFilter: TransactionType? = null,
     val categoryFilterKey: String? = null,
-    val walletFilterId: Long? = null
+    val walletFilterId: Long? = null,
+    val tagFilter: String? = null
 )
 
 private data class CoreDataBundle(
@@ -187,7 +189,12 @@ class FinanceViewModel(
 
         val pendingRecurring = core.recurringItems.filter { !it.isLoggedFor(month) }
 
-        val query = filters.searchQuery.trim().lowercase()
+        val availableTags = core.allTransactions
+            .flatMap { it.tags }
+            .distinct()
+            .sorted()
+
+        val query = filters.searchQuery.trim().lowercase().removePrefix("#")
         val filtered = monthlyTransactions.filter { tx ->
             val matchesType = filters.typeFilter == null || tx.type == filters.typeFilter
             val matchesCategory = filters.categoryFilterKey == null ||
@@ -195,13 +202,15 @@ class FinanceViewModel(
             val matchesWallet = filters.walletFilterId == null ||
                 tx.walletId == filters.walletFilterId ||
                 tx.toWalletId == filters.walletFilterId
+            val matchesTag = filters.tagFilter == null || filters.tagFilter in tx.tags
             val catDisplay = CategoryItem.resolve(tx.categoryKey, allCategories).displayName
             val walletDisplay = walletNameById[tx.walletId].orEmpty()
             val matchesQuery = query.isEmpty() ||
                 tx.note.lowercase().contains(query) ||
                 catDisplay.lowercase().contains(query) ||
-                walletDisplay.lowercase().contains(query)
-            matchesType && matchesCategory && matchesWallet && matchesQuery
+                walletDisplay.lowercase().contains(query) ||
+                tx.tags.any { it.contains(query) }
+            matchesType && matchesCategory && matchesWallet && matchesTag && matchesQuery
         }
 
         val grouped = filtered
@@ -271,7 +280,9 @@ class FinanceViewModel(
             searchQuery = filters.searchQuery,
             typeFilter = filters.typeFilter,
             categoryFilterKey = filters.categoryFilterKey,
-            walletFilterId = filters.walletFilterId
+            walletFilterId = filters.walletFilterId,
+            tagFilter = filters.tagFilter,
+            availableTags = availableTags
         )
     }
         .flowOn(Dispatchers.Default)
@@ -313,6 +324,10 @@ class FinanceViewModel(
         filterStateFlow.value = filterStateFlow.value.copy(walletFilterId = walletId)
     }
 
+    fun updateTagFilter(tag: String?) {
+        filterStateFlow.value = filterStateFlow.value.copy(tagFilter = tag)
+    }
+
     fun clearFilters() {
         filterStateFlow.value = FilterState()
     }
@@ -334,7 +349,8 @@ class FinanceViewModel(
         toWalletId: Long?,
         note: String,
         date: LocalDate,
-        receiptPath: String? = null
+        receiptPath: String? = null,
+        tags: List<String> = emptyList()
     ) {
         viewModelScope.launch {
             val targetMonth = YearMonth.from(date)
@@ -365,7 +381,8 @@ class FinanceViewModel(
                     toWalletId = if (type == TransactionType.TRANSFER) toWalletId else null,
                     note = note.trim(),
                     date = date,
-                    receiptPath = receiptPath
+                    receiptPath = receiptPath,
+                    tags = tags
                 )
             )
 
@@ -645,6 +662,32 @@ class FinanceViewModel(
     fun markDebtPaid(debt: DebtRecord) {
         if (debt.remainingMinorUnits <= 0L) return
         recordDebtPayment(debt, debt.remainingMinorUnits, debt.walletId)
+    }
+
+    fun saveSplitBill(
+        title: String,
+        breakdown: SplitBillBreakdown,
+        categoryKey: String,
+        walletId: Long,
+        iPaidFullBill: Boolean
+    ) {
+        viewModelScope.launch {
+            repository.saveSplitBill(
+                title = title,
+                breakdown = breakdown,
+                categoryKey = categoryKey,
+                walletId = walletId,
+                iPaidFullBill = iPaidFullBill
+            )
+            val currency = settingsRepository.current().currency.code
+            val formattedTotal = MoneyFormatter.format(breakdown.totalMinorUnits, currencyCode = currency)
+            val msg = if (iPaidFullBill && breakdown.friendShares.isNotEmpty()) {
+                "Split $formattedTotal + added ${breakdown.friendShares.size} debts"
+            } else {
+                "Logged your share (${MoneyFormatter.format(breakdown.myShareMinorUnits, currencyCode = currency)})"
+            }
+            _alerts.tryEmit(msg)
+        }
     }
 
     fun logRecurringForSelectedMonth(item: RecurringItem) {

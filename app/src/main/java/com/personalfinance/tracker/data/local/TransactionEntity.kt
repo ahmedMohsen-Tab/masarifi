@@ -8,6 +8,7 @@ import com.personalfinance.tracker.domain.model.Category
 import com.personalfinance.tracker.domain.model.Transaction
 import com.personalfinance.tracker.domain.model.TransactionType
 import com.personalfinance.tracker.domain.model.Wallet
+import com.personalfinance.tracker.domain.util.TagCodec
 import java.time.LocalDate
 
 @Entity(
@@ -25,7 +26,9 @@ data class TransactionEntity(
     @ColumnInfo(defaultValue = "1")
     val walletId: Long = Wallet.DEFAULT_WALLET_ID,
     val toWalletId: Long? = null,
-    val receiptPath: String? = null
+    val receiptPath: String? = null,
+    @ColumnInfo(defaultValue = "")
+    val tags: String = ""
 )
 
 fun TransactionEntity.toDomain(): Transaction = Transaction(
@@ -38,7 +41,8 @@ fun TransactionEntity.toDomain(): Transaction = Transaction(
     toWalletId = toWalletId,
     note = note,
     date = LocalDate.ofEpochDay(dateEpochDay),
-    receiptPath = receiptPath
+    receiptPath = receiptPath,
+    tags = TagCodec.decode(tags)
 )
 
 fun Transaction.toEntity(): TransactionEntity = TransactionEntity(
@@ -50,5 +54,6 @@ fun Transaction.toEntity(): TransactionEntity = TransactionEntity(
     dateEpochDay = date.toEpochDay(),
     walletId = walletId,
     toWalletId = toWalletId,
-    receiptPath = receiptPath
+    receiptPath = receiptPath,
+    tags = TagCodec.encode(tags)
 )

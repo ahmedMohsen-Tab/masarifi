@@ -12,5 +12,6 @@ data class Transaction(
     val toWalletId: Long? = null,
     val note: String,
     val date: LocalDate,
-    val receiptPath: String? = null
+    val receiptPath: String? = null,
+    val tags: List<String> = emptyList()
 )

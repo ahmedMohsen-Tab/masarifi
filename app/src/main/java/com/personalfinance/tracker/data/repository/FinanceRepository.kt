@@ -20,6 +20,7 @@ import com.personalfinance.tracker.domain.model.DebtDirection
 import com.personalfinance.tracker.domain.model.DebtRecord
 import com.personalfinance.tracker.domain.model.RecurringItem
 import com.personalfinance.tracker.domain.model.SavingsGoal
+import com.personalfinance.tracker.domain.model.SplitBillBreakdown
 import com.personalfinance.tracker.domain.model.Transaction
 import com.personalfinance.tracker.domain.model.TransactionType
 import com.personalfinance.tracker.domain.model.Wallet
@@ -264,6 +265,54 @@ class FinanceRepository(
             updatedDebt = next
         }
         return updatedDebt
+    }
+
+    suspend fun saveSplitBill(
+        title: String,
+        breakdown: SplitBillBreakdown,
+        categoryKey: String,
+        walletId: Long,
+        iPaidFullBill: Boolean
+    ) {
+        val today = LocalDate.now()
+        val expenseAmount = if (iPaidFullBill) breakdown.totalMinorUnits else breakdown.myShareMinorUnits
+        val cleanTitle = title.trim().ifBlank { "Shared bill" }
+
+        database.withTransaction {
+            if (expenseAmount > 0L) {
+                val tx = Transaction(
+                    id = 0L,
+                    type = TransactionType.EXPENSE,
+                    amountMinorUnits = expenseAmount,
+                    category = Category.fromNameOrDefault(categoryKey),
+                    categoryKey = categoryKey,
+                    walletId = walletId,
+                    toWalletId = null,
+                    note = cleanTitle.take(120),
+                    date = today,
+                    tags = listOf("split")
+                )
+                transactionDao.upsert(tx.toEntity())
+            }
+
+            if (iPaidFullBill) {
+                for (share in breakdown.friendShares) {
+                    if (share.amountMinorUnits <= 0L) continue
+                    val debt = DebtRecord(
+                        id = 0L,
+                        personName = share.personName,
+                        direction = DebtDirection.OWED_TO_ME,
+                        totalMinorUnits = share.amountMinorUnits,
+                        paidMinorUnits = 0L,
+                        walletId = walletId,
+                        dueDate = null,
+                        note = cleanTitle.take(100),
+                        isSettled = false
+                    )
+                    debtDao.upsert(debt.toEntity())
+                }
+            }
+        }
     }
 
     suspend fun logRecurringForMonth(item: RecurringItem, yearMonth: YearMonth): Transaction {

@@ -9,8 +9,8 @@ An offline-first Android app built with Kotlin, Jetpack Compose (Material 3), an
 - **Multiple Wallets & Transfers:** Built-in **Cash**, **Bank Card**, and **E-Wallet** accounts plus custom wallets and wallet-to-wallet transfers (excluded from income/expense inflation).
 - **Recurring Bills & Salary:** Save fixed monthly items (Salary, Rent, Internet, etc.) and log them for any month in 1 tap.
 - **Custom Categories:** Create, rename, recolor, and budget your own expense or income categories.
-- **Fast Add / Edit Flow:** Expense/Income/Transfer toggle, exact decimal EGP input, quick-add amount chips (`+20`, `+50`, `+100`, `+200`, `+500`), wallet & category chips, date picker, and optional notes.
-- **Transactions History:** Date-grouped list, search, type/wallet/category filters with 1-tap clear, swipe-to-delete with **Undo**, and 1-tap duplicate for today.
+- **Fast Add / Edit Flow:** Expense/Income/Transfer toggle, exact decimal EGP input, quick-add amount chips (`+20`, `+50`, `+100`, `+200`, `+500`), wallet & category chips, date picker, optional notes, `#tags`, and receipt photo attachments.
+- **Transactions History:** Date-grouped list, search (including `#tag` search), type/wallet/category/`#tag` filters with 1-tap clear, swipe-to-delete with **Undo**, and 1-tap duplicate for today.
 - **Monthly Budget Tracker:** Overall monthly spending cap plus optional per-category limits (built-in & custom) with **80%** warning and **100%** over-limit visual indicators and instant post-save alerts.
 - **Money Planning (Goals & Debts Tab):**
   - **Savings Goals:** Create savings targets with colors and target dates, deposit from any wallet (with optional wallet deduction), and track exact progress bars.
@@ -28,9 +28,13 @@ An offline-first Android app built with Kotlin, Jetpack Compose (Material 3), an
   - **Monthly PDF Statement:** Export a clean, multi-page A4 `.pdf` financial statement using Android's native `PdfDocument` API (zero external libraries).
   - **Receipt Photo Attachments:** Snap a photo with the camera or pick from your gallery to attach compressed private receipt images to any transaction, with full-screen preview.
   - **Smart Insights:** Analyze *Last 7 Days*, *Last 30 Days*, *Selected Month*, or *This Year* with exact average daily spend, biggest expense, and highest-spending day highlights.
+- **Pro Offline Extras:**
+  - **Split Bill Calculator:** Divide shared expenses equally with exact minor-unit math (zero lost piasters), either logging the full bill + creating **Owed to me** debts for each friend in 1 tap, or logging only your own share.
+  - **Transaction Tags (`#work`, `#travel`, `#urgent`, custom):** Tag any transaction, view `#tag` pills on transaction rows, filter by tag in History, and preserve tags in CSV & JSON Backup (v4).
+  - **Google Play Release Signing Ready:** Supports optional `keystore.properties` (see `keystore.properties.example`) with R8 minification and resource shrinking for compact `.aab` Play Store bundles.
 - **Data Safety & Portability:**
-  - **Full JSON Backup & Restore (v2, backwards-compatible with v1):** Back up all transactions, budgets, wallets, custom categories, and recurring items to a `.json` file and restore anytime (Merge or Replace All atomically).
-  - **CSV Export & Import:** Export the selected month or all time (UTF-8 BOM for Arabic Excel compatibility) and import `.csv` transactions back via Android's system file picker with zero storage permissions needed.
+  - **Full JSON Backup & Restore (v4, backwards-compatible with v1–v3):** Back up all transactions (including tags), budgets, wallets, custom categories, recurring items, savings goals, and debts to a `.json` file and restore anytime (Merge or Replace All atomically).
+  - **CSV Export & Import:** Export the selected month or all time (UTF-8 BOM for Arabic Excel compatibility, including `#tags`) and import `.csv` transactions back via Android's system file picker with zero storage permissions needed.
 
 ## Tech Stack
 - **UI:** Kotlin + Jetpack Compose (Material 3) + Navigation Compose + `HorizontalPager`
@@ -41,6 +45,12 @@ An offline-first Android app built with Kotlin, Jetpack Compose (Material 3), an
 
 ## Build & Run
 ```bash
-./gradlew testDebugUnitTest assembleDebug
+./gradlew testDebugUnitTest assembleDebug lintDebug
 adb install -r app/build/outputs/apk/debug/app-debug.apk
+```
+
+## Google Play Release Bundle (.aab)
+Copy `keystore.properties.example` to `keystore.properties`, point it at your `.jks` keystore, and run:
+```bash
+./gradlew bundleRelease
 ```

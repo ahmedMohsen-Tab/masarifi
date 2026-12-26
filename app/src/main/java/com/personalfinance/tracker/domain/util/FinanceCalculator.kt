@@ -8,6 +8,8 @@ import com.personalfinance.tracker.domain.model.MonthComparison
 import com.personalfinance.tracker.domain.model.MonthlySummary
 import com.personalfinance.tracker.domain.model.MonthlyTrendPoint
 import com.personalfinance.tracker.domain.model.PeriodInsights
+import com.personalfinance.tracker.domain.model.SplitBillBreakdown
+import com.personalfinance.tracker.domain.model.SplitBillShare
 import com.personalfinance.tracker.domain.model.Transaction
 import com.personalfinance.tracker.domain.model.TransactionType
 import com.personalfinance.tracker.domain.model.Wallet
@@ -276,6 +278,35 @@ object FinanceCalculator {
             highestSpendingDay = topDayEntry?.key,
             highestSpendingDayMinor = topDayEntry?.value ?: 0L,
             categoryBreakdowns = summary.categoryBreakdowns
+        )
+    }
+
+    /**
+     * Splits a bill equally using exact integer minor units so zero piasters are ever lost.
+     * Any remainder piasters are assigned to the payer's share (or first friend if payer excluded).
+     */
+    fun calculateEqualSplit(
+        totalMinorUnits: Long,
+        friendNames: List<String>,
+        includeSelf: Boolean = true
+    ): SplitBillBreakdown? {
+        val cleanedFriends = friendNames.map { it.trim() }.filter { it.isNotEmpty() }
+        val totalPeople = cleanedFriends.size + if (includeSelf) 1 else 0
+        if (totalMinorUnits <= 0L || totalPeople <= 0) return null
+
+        val baseShare = totalMinorUnits / totalPeople.toLong()
+        val remainder = totalMinorUnits % totalPeople.toLong()
+
+        val myShare = if (includeSelf) baseShare + remainder else 0L
+        val friendShares = cleanedFriends.mapIndexed { idx, name ->
+            val extra = if (!includeSelf && idx == 0) remainder else 0L
+            SplitBillShare(personName = name, amountMinorUnits = baseShare + extra)
+        }
+
+        return SplitBillBreakdown(
+            totalMinorUnits = totalMinorUnits,
+            myShareMinorUnits = myShare,
+            friendShares = friendShares
         )
     }
 

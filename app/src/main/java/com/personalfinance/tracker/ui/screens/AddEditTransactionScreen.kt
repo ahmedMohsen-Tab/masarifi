@@ -77,6 +77,7 @@ import com.personalfinance.tracker.domain.model.Transaction
 import com.personalfinance.tracker.domain.model.TransactionType
 import com.personalfinance.tracker.domain.model.Wallet
 import com.personalfinance.tracker.domain.util.MoneyFormatter
+import com.personalfinance.tracker.domain.util.TagCodec
 import com.personalfinance.tracker.ui.components.AppIcons
 import com.personalfinance.tracker.ui.components.CustomCategoryDialog
 import com.personalfinance.tracker.ui.components.composeColor
@@ -101,6 +102,7 @@ fun AddEditTransactionScreen(
     initialType: TransactionType,
     allCategories: List<CategoryItem>,
     wallets: List<Wallet>,
+    availableTags: List<String>,
     loadTransaction: suspend (Long) -> Transaction?,
     onCreateCustomCategory: (displayName: String, colorArgb: Long, scope: CategoryScope) -> String,
     onExternalActivityStarting: () -> Unit,
@@ -113,7 +115,8 @@ fun AddEditTransactionScreen(
         toWalletId: Long?,
         note: String,
         date: LocalDate,
-        receiptPath: String?
+        receiptPath: String?,
+        tags: List<String>
     ) -> Unit,
     onDelete: (Transaction) -> Unit,
     onDuplicate: (Transaction) -> Unit,
@@ -152,6 +155,8 @@ fun AddEditTransactionScreen(
         mutableLongStateOf(secondWalletId)
     }
     var noteText by rememberSaveable(transactionId) { mutableStateOf("") }
+    var selectedTagsCsv by rememberSaveable(transactionId) { mutableStateOf("") }
+    var customTagInput by rememberSaveable(transactionId) { mutableStateOf("") }
     var receiptPath by rememberSaveable(transactionId) { mutableStateOf<String?>(null) }
     var pendingCameraPath by rememberSaveable(transactionId) { mutableStateOf<String?>(null) }
     var showReceiptPreview by rememberSaveable(transactionId) { mutableStateOf(false) }
@@ -230,6 +235,7 @@ fun AddEditTransactionScreen(
                     selectedWalletId = loaded.walletId
                     selectedToWalletId = loaded.toWalletId ?: secondWalletId
                     noteText = loaded.note
+                    selectedTagsCsv = TagCodec.encode(loaded.tags)
                     receiptPath = loaded.receiptPath
                     selectedEpochDay = loaded.date.toEpochDay()
                     hasLoadedExisting = true
@@ -557,6 +563,67 @@ fun AddEditTransactionScreen(
                 maxLines = 2
             )
 
+            // Tags Section
+            val selectedTags = remember(selectedTagsCsv) { TagCodec.decode(selectedTagsCsv) }
+            val tagOptions = remember(availableTags, selectedTags) {
+                (TagCodec.SUGGESTED_TAGS + availableTags + selectedTags).distinct()
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = strings.tagsLabel,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    tagOptions.forEach { tag ->
+                        val isSelected = selectedTags.contains(tag)
+                        FilterChip(
+                            selected = isSelected,
+                            onClick = {
+                                val next = if (isSelected) {
+                                    selectedTags.filterNot { it == tag }
+                                } else {
+                                    selectedTags + tag
+                                }
+                                selectedTagsCsv = TagCodec.encode(next)
+                            },
+                            label = { Text("#$tag") }
+                        )
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedTextField(
+                        value = customTagInput,
+                        onValueChange = { if (it.length <= 24) customTagInput = it },
+                        modifier = Modifier.weight(1f),
+                        placeholder = { Text(strings.addTagHint) },
+                        singleLine = true
+                    )
+                    OutlinedButton(
+                        onClick = {
+                            val normalized = TagCodec.normalizeSingle(customTagInput)
+                            if (normalized.isNotEmpty()) {
+                                selectedTagsCsv = TagCodec.encode(selectedTags + normalized)
+                                customTagInput = ""
+                            }
+                        }
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Add,
+                            contentDescription = strings.add,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+            }
+
             // Receipt Photo Attachment
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
@@ -679,7 +746,8 @@ fun AddEditTransactionScreen(
                         if (selectedType == TransactionType.TRANSFER) selectedToWalletId else null,
                         noteText,
                         selectedDate,
-                        receiptPath
+                        receiptPath,
+                        TagCodec.decode(selectedTagsCsv)
                     )
                     onNavigateBack()
                 },

@@ -60,6 +60,7 @@ fun TransactionsScreen(
     onTypeFilterChange: (TransactionType?) -> Unit,
     onCategoryFilterChange: (String?) -> Unit,
     onWalletFilterChange: (Long?) -> Unit,
+    onTagFilterChange: (String?) -> Unit,
     onClearFilters: () -> Unit,
     onTransactionClick: (Transaction) -> Unit,
     onDeleteTransaction: (Transaction) -> Unit,
@@ -162,13 +163,36 @@ fun TransactionsScreen(
                     )
                 }
             }
+
+            if (uiState.availableTags.isNotEmpty()) {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    item {
+                        FilterChip(
+                            selected = uiState.tagFilter == null,
+                            onClick = { onTagFilterChange(null) },
+                            label = { Text(strings.allTags) }
+                        )
+                    }
+                    items(uiState.availableTags, key = { "tag_$it" }) { tag ->
+                        FilterChip(
+                            selected = uiState.tagFilter == tag,
+                            onClick = {
+                                val next = if (uiState.tagFilter == tag) null else tag
+                                onTagFilterChange(next)
+                            },
+                            label = { Text("#$tag") }
+                        )
+                    }
+                }
+            }
         }
 
         if (grouped.isEmpty()) {
             val hasActiveFilters = uiState.searchQuery.isNotBlank() ||
                 uiState.typeFilter != null ||
                 uiState.categoryFilterKey != null ||
-                uiState.walletFilterId != null
+                uiState.walletFilterId != null ||
+                uiState.tagFilter != null
 
             Column(
                 modifier = Modifier

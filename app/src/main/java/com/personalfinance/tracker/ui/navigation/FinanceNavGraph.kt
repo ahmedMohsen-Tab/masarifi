@@ -502,6 +502,7 @@ fun FinanceNavGraph(
                             onTypeFilterChange = viewModel::updateTypeFilter,
                             onCategoryFilterChange = viewModel::updateCategoryFilter,
                             onWalletFilterChange = viewModel::updateWalletFilter,
+                            onTagFilterChange = viewModel::updateTagFilter,
                             onClearFilters = viewModel::clearFilters,
                             onTransactionClick = openTransactionEditor,
                             onDeleteTransaction = handleDeleteWithUndo,
@@ -532,6 +533,7 @@ fun FinanceNavGraph(
                             onDeleteDebt = viewModel::deleteDebt,
                             onRecordDebtPayment = viewModel::recordDebtPayment,
                             onMarkDebtPaid = viewModel::markDebtPaid,
+                            onSaveSplitBill = viewModel::saveSplitBill,
                             listState = plansListState
                         )
                     }
@@ -615,6 +617,7 @@ fun FinanceNavGraph(
                 initialType = TransactionType.fromNameOrDefault(initialTypeName),
                 allCategories = uiState.allCategories,
                 wallets = uiState.wallets,
+                availableTags = uiState.availableTags,
                 loadTransaction = viewModel::getTransactionById,
                 onCreateCustomCategory = { name, color, scope ->
                     viewModel.saveCustomCategory(null, name, color, scope)

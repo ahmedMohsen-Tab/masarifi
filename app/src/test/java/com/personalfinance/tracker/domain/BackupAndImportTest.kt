@@ -52,7 +52,8 @@ class BackupAndImportTest {
                     walletId = 2L,
                     toWalletId = null,
                     note = "راتب \"ديسمبر\" \\ صافي",
-                    date = LocalDate.of(2026, 12, 1)
+                    date = LocalDate.of(2026, 12, 1),
+                    tags = listOf("work", "bonus")
                 ),
                 Transaction(
                     id = 11L,
@@ -101,6 +102,7 @@ class BackupAndImportTest {
         assertEquals(3, decoded.transactions.size)
         assertEquals(2_500_075L, decoded.transactions[0].amountMinorUnits)
         assertEquals("راتب \"ديسمبر\" \\ صافي", decoded.transactions[0].note)
+        assertEquals(listOf("work", "bonus"), decoded.transactions[0].tags)
         assertEquals(gym.key, decoded.transactions[1].categoryKey)
         assertEquals(TransactionType.TRANSFER, decoded.transactions[2].type)
         assertEquals(1L, decoded.transactions[2].toWalletId)
@@ -144,7 +146,7 @@ class BackupAndImportTest {
         val wallets = listOf(Wallet(1L, "Cash"), Wallet(2L, "Bank Card"))
         val txs = listOf(
             Transaction(1L, TransactionType.INCOME, 1_200_000L, Category.SALARY, Category.SALARY.name, 2L, null, "Monthly salary", LocalDate.of(2026, 12, 1)),
-            Transaction(2L, TransactionType.EXPENSE, 12_550L, Category.FOOD, Category.FOOD.name, 1L, null, "كشري, \"التحرير\"", LocalDate.of(2026, 12, 25)),
+            Transaction(2L, TransactionType.EXPENSE, 12_550L, Category.FOOD, Category.FOOD.name, 1L, null, "كشري, \"التحرير\"", LocalDate.of(2026, 12, 25), tags = listOf("lunch", "team")),
             Transaction(3L, TransactionType.EXPENSE, 5_000L, Category.OTHER, Category.OTHER.name, 1L, null, "=SUM(A1:A2)", LocalDate.of(2026, 12, 24)),
             Transaction(4L, TransactionType.TRANSFER, 200_000L, Category.OTHER, CategoryItem.TRANSFER_CATEGORY.key, 2L, 1L, "ATM", LocalDate.of(2026, 12, 23))
         )
@@ -157,6 +159,7 @@ class BackupAndImportTest {
         val food = imported.transactions.first { it.categoryKey == Category.FOOD.name }
         assertEquals(12_550L, food.amountMinorUnits)
         assertEquals("كشري, \"التحرير\"", food.note)
+        assertEquals(listOf("lunch", "team"), food.tags)
         val formulaTx = imported.transactions.first { it.categoryKey == Category.OTHER.name }
         assertEquals("=SUM(A1:A2)", formulaTx.note)
         val transfer = imported.transactions.first { it.type == TransactionType.TRANSFER }

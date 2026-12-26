@@ -49,12 +49,14 @@ import androidx.compose.ui.unit.dp
 import com.personalfinance.tracker.domain.model.DebtDirection
 import com.personalfinance.tracker.domain.model.DebtRecord
 import com.personalfinance.tracker.domain.model.SavingsGoal
+import com.personalfinance.tracker.domain.model.SplitBillBreakdown
 import com.personalfinance.tracker.domain.util.MoneyFormatter
 import com.personalfinance.tracker.ui.components.AppIcons
 import com.personalfinance.tracker.ui.components.DebtDialog
 import com.personalfinance.tracker.ui.components.DebtPaymentDialog
 import com.personalfinance.tracker.ui.components.GoalDepositDialog
 import com.personalfinance.tracker.ui.components.SavingsGoalDialog
+import com.personalfinance.tracker.ui.components.SplitBillDialog
 import com.personalfinance.tracker.ui.i18n.LocalAppStrings
 import com.personalfinance.tracker.ui.i18n.LocalCurrencyCode
 import com.personalfinance.tracker.ui.i18n.LocalHideBalances
@@ -73,6 +75,13 @@ fun PlansScreen(
     onDeleteDebt: (Long) -> Unit,
     onRecordDebtPayment: (debt: DebtRecord, paymentMinorUnits: Long, walletId: Long) -> Unit,
     onMarkDebtPaid: (DebtRecord) -> Unit,
+    onSaveSplitBill: (
+        title: String,
+        breakdown: SplitBillBreakdown,
+        categoryKey: String,
+        walletId: Long,
+        iPaidFullBill: Boolean
+    ) -> Unit,
     modifier: Modifier = Modifier,
     listState: LazyListState = rememberLazyListState()
 ) {
@@ -88,6 +97,7 @@ fun PlansScreen(
     var depositGoalId by rememberSaveable { mutableStateOf<Long?>(null) }
 
     var showNewDebtDialog by rememberSaveable { mutableStateOf(false) }
+    var showSplitBillDialog by rememberSaveable { mutableStateOf(false) }
     var editingDebtId by rememberSaveable { mutableStateOf<Long?>(null) }
     var payingDebtId by rememberSaveable { mutableStateOf<Long?>(null) }
     var showSettledDebts by rememberSaveable { mutableStateOf(false) }
@@ -238,17 +248,29 @@ fun PlansScreen(
                     }
                 }
 
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(
-                        selected = !showSettledDebts,
-                        onClick = { showSettledDebts = false },
-                        label = { Text(strings.openDebts) }
-                    )
-                    FilterChip(
-                        selected = showSettledDebts,
-                        onClick = { showSettledDebts = true },
-                        label = { Text(strings.settledDebts) }
-                    )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(
+                            selected = !showSettledDebts,
+                            onClick = { showSettledDebts = false },
+                            label = { Text(strings.openDebts) }
+                        )
+                        FilterChip(
+                            selected = showSettledDebts,
+                            onClick = { showSettledDebts = true },
+                            label = { Text(strings.settledDebts) }
+                        )
+                    }
+                    FilledTonalButton(
+                        onClick = { showSplitBillDialog = true },
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
+                    ) {
+                        Text(strings.splitBillButton)
+                    }
                 }
             }
         }
@@ -356,6 +378,18 @@ fun PlansScreen(
             onConfirm = { amountMinor, walletId ->
                 onRecordDebtPayment(debt, amountMinor, walletId)
                 payingDebtId = null
+            }
+        )
+    }
+
+    if (showSplitBillDialog) {
+        SplitBillDialog(
+            wallets = uiState.wallets,
+            categories = uiState.allCategories,
+            onDismiss = { showSplitBillDialog = false },
+            onConfirm = { title, breakdown, categoryKey, walletId, iPaidFullBill ->
+                onSaveSplitBill(title, breakdown, categoryKey, walletId, iPaidFullBill)
+                showSplitBillDialog = false
             }
         )
     }

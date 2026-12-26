@@ -1,4 +1,10 @@
 <resources>
     <string name="app_name">Masarifi</string>
     <string name="widget_description">Shows your live monthly balance with 1-tap quick expense entry.</string>
+    <string name="widget_title_placeholder">Masarifi</string>
+    <string name="widget_balance_placeholder">EGP 0.00</string>
+    <string name="widget_add_symbol">+</string>
+    <string name="widget_add_content_desc">Add transaction</string>
+    <string name="widget_income_placeholder">↓ EGP 0.00</string>
+    <string name="widget_expense_placeholder">↑ EGP 0.00</string>
 </resources>

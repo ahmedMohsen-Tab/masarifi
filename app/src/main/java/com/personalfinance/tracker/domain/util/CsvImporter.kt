@@ -57,6 +57,7 @@ object CsvImporter {
             val rawNote = cols.getOrElse(4) { "" }.trim()
             val note = unescapeFormulaPrefix(rawNote).take(120)
             val walletCol = cols.getOrElse(5) { "" }.trim()
+            val tags = TagCodec.decode(cols.getOrElse(6) { "" })
 
             if (date == null || type == null || amountMinor == null || amountMinor <= 0L) {
                 skipped++
@@ -98,7 +99,8 @@ object CsvImporter {
                     walletId = walletId,
                     toWalletId = toWalletId,
                     note = note,
-                    date = date
+                    date = date,
+                    tags = tags
                 )
             )
         }

@@ -21,7 +21,7 @@ object CsvExporter {
         val sb = StringBuilder()
         // Prepend UTF-8 BOM so Microsoft Excel displays Arabic and other Unicode notes cleanly.
         sb.append(UTF8_BOM)
-        sb.appendLine("Date,Type,Category,Amount ($currencyCode),Note,Wallet")
+        sb.appendLine("Date,Type,Category,Amount ($currencyCode),Note,Wallet,Tags")
 
         val sorted = transactions.sortedWith(
             compareByDescending<Transaction> { it.date }.thenByDescending { it.id }
@@ -44,7 +44,8 @@ object CsvExporter {
             } else {
                 escapeCsvField(fromWallet)
             }
-            sb.appendLine("$date,$type,$category,$amount,$note,$walletCol")
+            val tagsCol = escapeCsvField(TagCodec.encode(tx.tags))
+            sb.appendLine("$date,$type,$category,$amount,$note,$walletCol,$tagsCol")
         }
         return sb.toString()
     }

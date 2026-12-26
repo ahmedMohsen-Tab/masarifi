@@ -145,6 +145,15 @@ fun TransactionRow(
                     overflow = TextOverflow.Ellipsis
                 )
             }
+            if (transaction.tags.isNotEmpty()) {
+                Text(
+                    text = transaction.tags.joinToString("  ") { "#$it" },
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
         }
 
         Spacer(modifier = Modifier.width(8.dp))

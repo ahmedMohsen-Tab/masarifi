@@ -150,6 +150,7 @@ object BackupJsonCodec {
                 val toWalletJson = tx.toWalletId?.toString() ?: "null"
                 sb.appendLine("      \"toWalletId\": $toWalletJson,")
                 sb.appendLine("      \"note\": \"${escapeJson(tx.note)}\",")
+                sb.appendLine("      \"tags\": \"${escapeJson(TagCodec.encode(tx.tags))}\",")
                 sb.appendLine("      \"dateEpochDay\": ${tx.date.toEpochDay()}")
                 sb.appendLine("    }$comma")
             }
@@ -275,6 +276,7 @@ object BackupJsonCodec {
             val walletId = obj["walletId"] as? Long ?: Wallet.DEFAULT_WALLET_ID
             val toWalletId = obj["toWalletId"] as? Long
             val note = (obj["note"] as? String ?: "").take(120)
+            val tags = TagCodec.decode(obj["tags"] as? String)
             val dateEpochDay = obj["dateEpochDay"] as? Long
                 ?: throw IllegalArgumentException("Transaction missing dateEpochDay")
 
@@ -288,7 +290,8 @@ object BackupJsonCodec {
                     walletId = walletId,
                     toWalletId = toWalletId,
                     note = note,
-                    date = LocalDate.ofEpochDay(dateEpochDay)
+                    date = LocalDate.ofEpochDay(dateEpochDay),
+                    tags = tags
                 )
             )
         }

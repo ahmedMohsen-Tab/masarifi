@@ -168,7 +168,23 @@ data class AppStrings(
     val takePhoto: String,
     val pickGallery: String,
     val removePhoto: String,
-    val tapToViewReceipt: String
+    val tapToViewReceipt: String,
+    val splitBillTitle: String,
+    val splitBillButton: String,
+    val totalBillLabel: String,
+    val billTitleHint: String,
+    val addFriendHint: String,
+    val includeMyself: String,
+    val iPaidFullBill: String,
+    val onlyLogMyShare: String,
+    val yourShareLabel: String,
+    val eachFriendOwes: String,
+    val logSplitButton: String,
+    val addAtLeastOneFriendError: String,
+    val addAtLeastOneParticipantError: String,
+    val tagsLabel: String,
+    val addTagHint: String,
+    val allTags: String
 ) {
     fun localizeType(type: TransactionType): String = when (type) {
         TransactionType.INCOME -> income
@@ -364,7 +380,23 @@ val EnglishStrings = AppStrings(
     takePhoto = "Camera",
     pickGallery = "Gallery",
     removePhoto = "Remove",
-    tapToViewReceipt = "Tap photo to view full screen"
+    tapToViewReceipt = "Tap photo to view full screen",
+    splitBillTitle = "Split Bill",
+    splitBillButton = "Split Bill",
+    totalBillLabel = "Total Bill Amount",
+    billTitleHint = "e.g., Dinner, Trip, Coffee",
+    addFriendHint = "Friend's name",
+    includeMyself = "Include myself in split",
+    iPaidFullBill = "I paid full bill (create friend debts)",
+    onlyLogMyShare = "Only log my share as expense",
+    yourShareLabel = "Your share",
+    eachFriendOwes = "owes",
+    logSplitButton = "Save Split",
+    addAtLeastOneFriendError = "Add at least 1 friend to create split debts",
+    addAtLeastOneParticipantError = "Include yourself or add at least 1 friend",
+    tagsLabel = "Tags (optional)",
+    addTagHint = "Custom tag (e.g., trip)",
+    allTags = "All Tags"
 )
 
 val ArabicStrings = AppStrings(
@@ -523,7 +555,23 @@ val ArabicStrings = AppStrings(
     takePhoto = "الكاميرا",
     pickGallery = "المعرض",
     removePhoto = "إزالة",
-    tapToViewReceipt = "اضغط على الصورة للتكبير"
+    tapToViewReceipt = "اضغط على الصورة للتكبير",
+    splitBillTitle = "تقسيم فاتورة",
+    splitBillButton = "تقسيم فاتورة",
+    totalBillLabel = "إجمالي الفاتورة",
+    billTitleHint = "مثال: عشاء، رحلة، كافيه",
+    addFriendHint = "اسم الصديق",
+    includeMyself = "احتساب حصتي ضمن التقسيم",
+    iPaidFullBill = "دفعت الفاتورة كاملة (إضافة ديون للأصدقاء)",
+    onlyLogMyShare = "تسجيل حصتي فقط كمصروف",
+    yourShareLabel = "حصتك",
+    eachFriendOwes = "عليه",
+    logSplitButton = "حفظ التقسيم",
+    addAtLeastOneFriendError = "أضف صديقاً واحداً على الأقل لتسجيل الديون",
+    addAtLeastOneParticipantError = "اختر احتساب حصتك أو أضف صديقاً واحداً على الأقل",
+    tagsLabel = "الوسوم (اختياري)",
+    addTagHint = "وسم مخصص (مثال: سفر)",
+    allTags = "كل الوسوم"
 )
 
 fun stringsFor(language: AppLanguage): AppStrings = when (language) {

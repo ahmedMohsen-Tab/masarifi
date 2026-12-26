@@ -10,6 +10,7 @@ import com.personalfinance.tracker.domain.model.TransactionType
 import com.personalfinance.tracker.domain.model.Wallet
 import com.personalfinance.tracker.domain.util.CsvExporter
 import com.personalfinance.tracker.domain.util.FinanceCalculator
+import com.personalfinance.tracker.domain.util.TagCodec
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -133,14 +134,14 @@ class FinanceCalculatorTest {
         val today = LocalDate.of(2026, 12, 25)
         val wallets = listOf(Wallet(1L, "Cash"), Wallet(2L, "Bank Card"))
         val txs = listOf(
-            Transaction(1L, TransactionType.EXPENSE, 12_550L, Category.FOOD, Category.FOOD.name, 1L, null, "كشري, \"التحرير\"", today),
+            Transaction(1L, TransactionType.EXPENSE, 12_550L, Category.FOOD, Category.FOOD.name, 1L, null, "كشري, \"التحرير\"", today, tags = listOf("travel", "urgent")),
             Transaction(2L, TransactionType.EXPENSE, 5_000L, Category.OTHER, Category.OTHER.name, 2L, null, "=SUM(A1:A2)", today)
         )
         val csv = CsvExporter.buildCsv(txs, CategoryItem.BUILT_IN, wallets)
         assertTrue(csv.startsWith(CsvExporter.UTF8_BOM))
-        assertTrue(csv.contains("Date,Type,Category,Amount (EGP),Note,Wallet"))
-        assertTrue(csv.contains("2026-12-25,Expense,Food,125.50,\"كشري, \"\"التحرير\"\"\",Cash"))
-        assertTrue(csv.contains("2026-12-25,Expense,Other,50.00,'=SUM(A1:A2),Bank Card"))
+        assertTrue(csv.contains("Date,Type,Category,Amount (EGP),Note,Wallet,Tags"))
+        assertTrue(csv.contains("2026-12-25,Expense,Food,125.50,\"كشري, \"\"التحرير\"\"\",Cash,\"travel,urgent\""))
+        assertTrue(csv.contains("2026-12-25,Expense,Other,50.00,'=SUM(A1:A2),Bank Card,"))
     }
 
     @Test
@@ -187,5 +188,46 @@ class FinanceCalculatorTest {
         assertEquals(4L, insights.biggestExpense?.id)
         assertEquals(LocalDate.of(2026, 12, 2), insights.highestSpendingDay)
         assertEquals(100_000L, insights.highestSpendingDayMinor)
+    }
+
+    @Test
+    fun calculateEqualSplit_preservesExactMinorUnitsWithoutLostPiasters() {
+        val splitWithSelf = FinanceCalculator.calculateEqualSplit(
+            totalMinorUnits = 10_000L, // EGP 100.00
+            friendNames = listOf("Ahmed", "Mona"),
+            includeSelf = true
+        )
+        assertNotNull(splitWithSelf)
+        val s1 = splitWithSelf!!
+        assertEquals(10_000L, s1.totalMinorUnits)
+        assertEquals(3_334L, s1.myShareMinorUnits)
+        assertEquals(2, s1.friendShares.size)
+        assertEquals(3_333L, s1.friendShares[0].amountMinorUnits)
+        assertEquals(3_333L, s1.friendShares[1].amountMinorUnits)
+        assertEquals(
+            10_000L,
+            s1.myShareMinorUnits + s1.friendShares.sumOf { it.amountMinorUnits }
+        )
+
+        val splitFriendsOnly = FinanceCalculator.calculateEqualSplit(
+            totalMinorUnits = 10_000L,
+            friendNames = listOf("Ahmed", "Mona", "Sara"),
+            includeSelf = false
+        )
+        assertNotNull(splitFriendsOnly)
+        val s2 = splitFriendsOnly!!
+        assertEquals(0L, s2.myShareMinorUnits)
+        assertEquals(3_334L, s2.friendShares[0].amountMinorUnits)
+        assertEquals(3_333L, s2.friendShares[1].amountMinorUnits)
+        assertEquals(3_333L, s2.friendShares[2].amountMinorUnits)
+        assertEquals(10_000L, s2.friendShares.sumOf { it.amountMinorUnits })
+    }
+
+    @Test
+    fun tagCodec_normalizesEncodesAndDecodesCleanly() {
+        assertEquals("work", TagCodec.normalizeSingle("  #Work!! "))
+        assertEquals("travel,urgent_1", TagCodec.encode(listOf("#Travel", "travel", " ", "#Urgent_1")))
+        assertEquals(listOf("work", "travel"), TagCodec.decode("work, #travel, work"))
+        assertTrue(TagCodec.decode("").isEmpty())
     }
 }

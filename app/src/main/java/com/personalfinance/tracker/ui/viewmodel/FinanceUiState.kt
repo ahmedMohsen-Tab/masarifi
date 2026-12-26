@@ -76,7 +76,9 @@ data class FinanceUiState(
     val searchQuery: String = "",
     val typeFilter: TransactionType? = null,
     val categoryFilterKey: String? = null,
-    val walletFilterId: Long? = null
+    val walletFilterId: Long? = null,
+    val tagFilter: String? = null,
+    val availableTags: List<String> = emptyList()
 ) {
     fun walletName(walletId: Long): String =
         wallets.firstOrNull { it.id == walletId }?.name ?: "Cash"
