@@ -7,4 +7,10 @@
     <string name="widget_add_content_desc">Add transaction</string>
     <string name="widget_income_placeholder">↓ EGP 0.00</string>
     <string name="widget_expense_placeholder">↑ EGP 0.00</string>
+    <string name="shortcut_add_expense">Add Expense</string>
+    <string name="shortcut_add_expense_long">Quickly add a new expense</string>
+    <string name="shortcut_add_income">Add Income</string>
+    <string name="shortcut_add_income_long">Quickly add a new income</string>
+    <string name="shortcut_transfer">Transfer</string>
+    <string name="shortcut_transfer_long">Transfer between wallets</string>
 </resources>

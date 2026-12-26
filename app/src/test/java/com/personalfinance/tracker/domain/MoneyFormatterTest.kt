@@ -65,4 +65,19 @@ class MoneyFormatterTest {
         assertEquals("-92233720368547758.08", MoneyFormatter.formatPlainDecimal(Long.MIN_VALUE))
         assertEquals("1,250.50", MoneyFormatter.formatNumberOnly(125050L))
     }
+
+    @Test
+    fun evaluateAmountExpression_computesExactMinorUnitsWithPrecedence() {
+        assertEquals(9_000L, MoneyFormatter.evaluateAmountExpressionToMinorUnits("45+30+15"))
+        assertEquals(10_500L, MoneyFormatter.evaluateAmountExpressionToMinorUnits("45+30*2"))
+        assertEquals(10_000L, MoneyFormatter.evaluateAmountExpressionToMinorUnits("300/3"))
+        assertEquals(3_333L, MoneyFormatter.evaluateAmountExpressionToMinorUnits("100/3"))
+        assertEquals(24_100L, MoneyFormatter.evaluateAmountExpressionToMinorUnits("120.50*2"))
+        assertEquals(7_450L, MoneyFormatter.evaluateAmountExpressionToMinorUnits("100-25.50"))
+        assertNull(MoneyFormatter.evaluateAmountExpressionToMinorUnits("100/0"))
+        assertNull(MoneyFormatter.evaluateAmountExpressionToMinorUnits("50-100"))
+        assertNull(MoneyFormatter.evaluateAmountExpressionToMinorUnits("45+"))
+        assertEquals("45+30*2", MoneyFormatter.sanitizeAmountOrExpressionInput("45+30×2"))
+        assertEquals("45-10", MoneyFormatter.sanitizeAmountOrExpressionInput("45+-10"))
+    }
 }

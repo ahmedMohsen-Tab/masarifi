@@ -1,7 +1,13 @@
 package com.personalfinance.tracker.ui.screens
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -67,6 +73,8 @@ import com.personalfinance.tracker.ui.i18n.LocalAppStrings
 import com.personalfinance.tracker.ui.i18n.LocalCurrencyCode
 import com.personalfinance.tracker.ui.i18n.LocalHideBalances
 import com.personalfinance.tracker.ui.theme.ExpenseRed
+import com.personalfinance.tracker.ui.theme.HeroGradientEnd
+import com.personalfinance.tracker.ui.theme.HeroGradientStart
 import com.personalfinance.tracker.ui.theme.IncomeGreen
 import com.personalfinance.tracker.ui.viewmodel.FinanceUiState
 import java.time.YearMonth
@@ -78,6 +86,7 @@ fun DashboardScreen(
     onTransactionClick: (Transaction) -> Unit,
     onCategoryClick: (CategoryItem) -> Unit,
     onWalletClick: (Wallet) -> Unit,
+    onQuickAddClick: (TransactionType) -> Unit,
     onTransferClick: () -> Unit,
     onSaveWallet: (id: Long, name: String, iconKey: String, colorArgb: Long) -> Unit,
     onDeleteWallet: (Long) -> Unit,
@@ -89,6 +98,7 @@ fun DashboardScreen(
     listState: LazyListState = rememberLazyListState()
 ) {
     val strings = LocalAppStrings.current
+    val haptic = LocalHapticFeedback.current
     var showAddWalletDialog by rememberSaveable { mutableStateOf(false) }
     var editingWalletId by rememberSaveable { mutableStateOf<Long?>(null) }
     val editingWallet = editingWalletId?.let { id ->
@@ -106,7 +116,7 @@ fun DashboardScreen(
         ),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        item {
+        item(key = "hero_balance") {
             BalanceSummaryCard(
                 selectedMonth = uiState.selectedMonth,
                 netBalanceMinor = uiState.summary.netBalanceMinor,
@@ -117,7 +127,25 @@ fun DashboardScreen(
             )
         }
 
-        item {
+        item(key = "quick_actions") {
+            QuickActionsRow(
+                showTransfer = uiState.wallets.size >= 2,
+                onAddExpense = {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onQuickAddClick(TransactionType.EXPENSE)
+                },
+                onAddIncome = {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onQuickAddClick(TransactionType.INCOME)
+                },
+                onTransfer = {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onTransferClick()
+                }
+            )
+        }
+
+        item(key = "wallets_overview") {
             WalletsOverviewCard(
                 walletBalances = uiState.walletBalances,
                 onWalletClick = onWalletClick,
@@ -128,7 +156,7 @@ fun DashboardScreen(
         }
 
         if (uiState.pendingRecurringItems.isNotEmpty()) {
-            item {
+            item(key = "pending_recurring") {
                 PendingRecurringCard(
                     pendingItems = uiState.pendingRecurringItems,
                     onLogItem = onLogRecurring,
@@ -137,14 +165,14 @@ fun DashboardScreen(
             }
         }
 
-        item {
+        item(key = "budget_quick") {
             BudgetQuickCard(
                 uiState = uiState,
                 onClick = onOpenBudget
             )
         }
 
-        item {
+        item(key = "six_month_trend") {
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 colors = CardDefaults.cardColors(
@@ -168,7 +196,7 @@ fun DashboardScreen(
             }
         }
 
-        item {
+        item(key = "spending_breakdown") {
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 colors = CardDefaults.cardColors(
@@ -192,7 +220,7 @@ fun DashboardScreen(
             }
         }
 
-        item {
+        item(key = "recent_transactions") {
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 colors = CardDefaults.cardColors(
@@ -227,8 +255,8 @@ fun DashboardScreen(
                         )
                     } else {
                         uiState.recentTransactions.forEachIndexed { index, tx ->
-                            val fromWalletObj = uiState.wallets.firstOrNull { it.id == tx.walletId }
-                            val toWalletObj = uiState.wallets.firstOrNull { it.id == (tx.toWalletId ?: tx.walletId) }
+                            val fromWalletObj = uiState.walletByIdOrNull(tx.walletId)
+                            val toWalletObj = uiState.walletByIdOrNull(tx.toWalletId ?: tx.walletId)
                             val fromName = fromWalletObj?.let { strings.localizeWallet(it) } ?: uiState.walletName(tx.walletId)
                             val toName = toWalletObj?.let { strings.localizeWallet(it) } ?: uiState.walletName(tx.toWalletId ?: tx.walletId)
                             val walletLabel = if (tx.type == TransactionType.TRANSFER) {
@@ -509,137 +537,240 @@ private fun BalanceSummaryCard(
 
     Card(
         modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.primary
-        ),
-        shape = RoundedCornerShape(20.dp)
+        colors = CardDefaults.cardColors(containerColor = Color.Transparent),
+        shape = RoundedCornerShape(22.dp),
+        elevation = CardDefaults.cardElevation(defaultElevation = 3.dp)
     ) {
-        Column(
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+                .background(
+                    brush = Brush.linearGradient(
+                        colors = listOf(HeroGradientStart, HeroGradientEnd)
+                    )
+                )
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(
-                    text = strings.currentNetBalance,
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.85f)
-                )
-                Text(
-                    text = MoneyFormatter.format(netBalanceMinor, currencyCode = currency, masked = masked),
-                    style = MaterialTheme.typography.headlineLarge,
-                    color = MaterialTheme.colorScheme.onPrimary
-                )
-                Surface(
-                    shape = RoundedCornerShape(8.dp),
-                    color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.14f)
-                ) {
-                    Text(
-                        text = "${strings.allTimeBalancePrefix} ${MoneyFormatter.format(allTimeNetBalanceMinor, currencyCode = currency, masked = masked)}",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onPrimary,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                    )
-                }
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            Box(
+                modifier = Modifier
+                    .size(140.dp)
+                    .align(Alignment.TopEnd)
+                    .clip(CircleShape)
+                    .background(Color.White.copy(alpha = 0.07f))
+            )
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                Surface(
-                    modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(14.dp),
-                    color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.14f)
-                ) {
-                    Column(
-                        modifier = Modifier.padding(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            Icon(
-                                imageVector = AppIcons.ArrowDownward,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onPrimary,
-                                modifier = Modifier.height(16.dp)
-                            )
-                            Text(
-                                text = strings.income,
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.85f)
-                            )
-                        }
-                        Text(
-                            text = MoneyFormatter.format(totalIncomeMinor, currencyCode = currency, masked = masked),
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onPrimary
-                        )
-                    }
-                }
-
-                Surface(
-                    modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(14.dp),
-                    color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.14f)
-                ) {
-                    Column(
-                        modifier = Modifier.padding(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            Icon(
-                                imageVector = AppIcons.ArrowUpward,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onPrimary,
-                                modifier = Modifier.height(16.dp)
-                            )
-                            Text(
-                                text = strings.expenses,
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.85f)
-                            )
-                        }
-                        Text(
-                            text = MoneyFormatter.format(totalExpenseMinor, currencyCode = currency, masked = masked),
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onPrimary
-                        )
-                    }
-                }
-            }
-
-            if (monthComparison != null) {
-                val prevMonthName = selectedMonth.minusMonths(1).format(shortMonthFormatter)
-                val comparisonText = when {
-                    monthComparison.isSpendingLower ->
-                        "↓ ${monthComparison.percentChange}% ${strings.lessSpentThan} $prevMonthName"
-                    monthComparison.isSpendingHigher ->
-                        "↑ ${monthComparison.percentChange}% ${strings.moreSpentThan} $prevMonthName"
-                    else ->
-                        "${strings.sameSpendingAs} $prevMonthName"
-                }
-                Surface(
-                    shape = RoundedCornerShape(8.dp),
-                    color = MaterialTheme.colorScheme.onPrimary.copy(alpha = 0.16f)
-                ) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(
-                        text = comparisonText,
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Medium,
-                        color = MaterialTheme.colorScheme.onPrimary,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                        text = strings.currentNetBalance,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = Color.White.copy(alpha = 0.85f)
                     )
+                    Text(
+                        text = MoneyFormatter.format(netBalanceMinor, currencyCode = currency, masked = masked),
+                        style = MaterialTheme.typography.headlineLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White
+                    )
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = Color.White.copy(alpha = 0.14f)
+                    ) {
+                        Text(
+                            text = "${strings.allTimeBalancePrefix} ${MoneyFormatter.format(allTimeNetBalanceMinor, currencyCode = currency, masked = masked)}",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = Color.White,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                        )
+                    }
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Surface(
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(14.dp),
+                        color = Color.White.copy(alpha = 0.14f)
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Icon(
+                                    imageVector = AppIcons.ArrowDownward,
+                                    contentDescription = null,
+                                    tint = Color.White,
+                                    modifier = Modifier.height(16.dp)
+                                )
+                                Text(
+                                    text = strings.income,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = Color.White.copy(alpha = 0.85f)
+                                )
+                            }
+                            Text(
+                                text = MoneyFormatter.format(totalIncomeMinor, currencyCode = currency, masked = masked),
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = Color.White
+                            )
+                        }
+                    }
+
+                    Surface(
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(14.dp),
+                        color = Color.White.copy(alpha = 0.14f)
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Icon(
+                                    imageVector = AppIcons.ArrowUpward,
+                                    contentDescription = null,
+                                    tint = Color.White,
+                                    modifier = Modifier.height(16.dp)
+                                )
+                                Text(
+                                    text = strings.expenses,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = Color.White.copy(alpha = 0.85f)
+                                )
+                            }
+                            Text(
+                                text = MoneyFormatter.format(totalExpenseMinor, currencyCode = currency, masked = masked),
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = Color.White
+                            )
+                        }
+                    }
+                }
+
+                if (monthComparison != null) {
+                    val prevMonthName = selectedMonth.minusMonths(1).format(shortMonthFormatter)
+                    val comparisonText = when {
+                        monthComparison.isSpendingLower ->
+                            "↓ ${monthComparison.percentChange}% ${strings.lessSpentThan} $prevMonthName"
+                        monthComparison.isSpendingHigher ->
+                            "↑ ${monthComparison.percentChange}% ${strings.moreSpentThan} $prevMonthName"
+                        else ->
+                            "${strings.sameSpendingAs} $prevMonthName"
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = Color.White.copy(alpha = 0.16f)
+                    ) {
+                        Text(
+                            text = comparisonText,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Medium,
+                            color = Color.White,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                        )
+                    }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun QuickActionsRow(
+    showTransfer: Boolean,
+    onAddExpense: () -> Unit,
+    onAddIncome: () -> Unit,
+    onTransfer: () -> Unit
+) {
+    val strings = LocalAppStrings.current
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        QuickActionPill(
+            label = strings.expense,
+            icon = AppIcons.ArrowUpward,
+            accentColor = ExpenseRed,
+            onClick = onAddExpense,
+            modifier = Modifier.weight(1f)
+        )
+        QuickActionPill(
+            label = strings.income,
+            icon = AppIcons.ArrowDownward,
+            accentColor = IncomeGreen,
+            onClick = onAddIncome,
+            modifier = Modifier.weight(1f)
+        )
+        if (showTransfer) {
+            QuickActionPill(
+                label = strings.transfer,
+                icon = AppIcons.SwapHoriz,
+                accentColor = MaterialTheme.colorScheme.primary,
+                onClick = onTransfer,
+                modifier = Modifier.weight(1f)
+            )
+        }
+    }
+}
+
+@Composable
+private fun QuickActionPill(
+    label: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    accentColor: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Card(
+        modifier = modifier,
+        onClick = onClick,
+        shape = RoundedCornerShape(14.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 10.dp, vertical = 11.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(26.dp)
+                    .clip(CircleShape)
+                    .background(accentColor.copy(alpha = 0.14f)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = accentColor,
+                    modifier = Modifier.size(16.dp)
+                )
+            }
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
         }
     }
 }
@@ -701,8 +832,13 @@ private fun BudgetQuickCard(
             } else {
                 val progress = (budget.spentMinorUnits.toFloat() / budget.limitMinorUnits.toFloat())
                     .coerceIn(0f, 1f)
+                val animatedProgress by animateFloatAsState(
+                    targetValue = progress,
+                    animationSpec = tween(durationMillis = 400),
+                    label = "dashboard_budget_progress"
+                )
                 LinearProgressIndicator(
-                    progress = { progress },
+                    progress = { animatedProgress },
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(8.dp)

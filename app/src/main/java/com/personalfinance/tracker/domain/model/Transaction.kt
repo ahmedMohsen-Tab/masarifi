@@ -1,7 +1,9 @@
 package com.personalfinance.tracker.domain.model
 
+import androidx.compose.runtime.Immutable
 import java.time.LocalDate
 
+@Immutable
 data class Transaction(
     val id: Long = 0L,
     val type: TransactionType,

@@ -1,7 +1,9 @@
 package com.personalfinance.tracker.domain.model
 
+import androidx.compose.runtime.Immutable
 import java.time.YearMonth
 
+@Immutable
 data class RecurringItem(
     val id: Long = 0L,
     val title: String,

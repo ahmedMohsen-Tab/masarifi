@@ -78,11 +78,15 @@ data class FinanceUiState(
     val categoryFilterKey: String? = null,
     val walletFilterId: Long? = null,
     val tagFilter: String? = null,
-    val availableTags: List<String> = emptyList()
+    val availableTags: List<String> = emptyList(),
+    private val walletById: Map<Long, Wallet> = emptyMap(),
+    private val categoryByKey: Map<String, CategoryItem> = CategoryItem.BUILT_IN.associateBy { it.key }
 ) {
+    fun walletByIdOrNull(walletId: Long): Wallet? = walletById[walletId]
+
     fun walletName(walletId: Long): String =
-        wallets.firstOrNull { it.id == walletId }?.name ?: "Cash"
+        walletById[walletId]?.name ?: wallets.firstOrNull { it.id == walletId }?.name ?: "Cash"
 
     fun resolveCategory(key: String): CategoryItem =
-        CategoryItem.resolve(key, allCategories)
+        categoryByKey[key] ?: CategoryItem.resolve(key, allCategories)
 }

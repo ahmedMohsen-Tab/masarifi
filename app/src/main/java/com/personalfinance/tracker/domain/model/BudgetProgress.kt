@@ -1,5 +1,7 @@
 package com.personalfinance.tracker.domain.model
 
+import androidx.compose.runtime.Immutable
+
 enum class BudgetStatus {
     UNSET,
     NORMAL,
@@ -7,6 +9,7 @@ enum class BudgetStatus {
     EXCEEDED
 }
 
+@Immutable
 data class BudgetProgress(
     val budgetKey: String,
     val label: String,

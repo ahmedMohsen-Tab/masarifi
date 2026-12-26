@@ -184,7 +184,8 @@ data class AppStrings(
     val addAtLeastOneParticipantError: String,
     val tagsLabel: String,
     val addTagHint: String,
-    val allTags: String
+    val allTags: String,
+    val filtersLabel: String
 ) {
     fun localizeType(type: TransactionType): String = when (type) {
         TransactionType.INCOME -> income
@@ -396,7 +397,8 @@ val EnglishStrings = AppStrings(
     addAtLeastOneParticipantError = "Include yourself or add at least 1 friend",
     tagsLabel = "Tags (optional)",
     addTagHint = "Custom tag (e.g., trip)",
-    allTags = "All Tags"
+    allTags = "All Tags",
+    filtersLabel = "Filters"
 )
 
 val ArabicStrings = AppStrings(
@@ -571,7 +573,8 @@ val ArabicStrings = AppStrings(
     addAtLeastOneParticipantError = "اختر احتساب حصتك أو أضف صديقاً واحداً على الأقل",
     tagsLabel = "الوسوم (اختياري)",
     addTagHint = "وسم مخصص (مثال: سفر)",
-    allTags = "كل الوسوم"
+    allTags = "كل الوسوم",
+    filtersLabel = "تصفية"
 )
 
 fun stringsFor(language: AppLanguage): AppStrings = when (language) {

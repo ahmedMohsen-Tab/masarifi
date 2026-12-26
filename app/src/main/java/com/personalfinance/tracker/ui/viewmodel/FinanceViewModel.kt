@@ -14,13 +14,17 @@ import com.personalfinance.tracker.domain.model.CategoryScope
 import com.personalfinance.tracker.domain.model.DebtDirection
 import com.personalfinance.tracker.domain.model.DebtRecord
 import com.personalfinance.tracker.domain.model.InsightRange
+import com.personalfinance.tracker.domain.model.MonthComparison
 import com.personalfinance.tracker.domain.model.MonthlySummary
+import com.personalfinance.tracker.domain.model.MonthlyTrendPoint
+import com.personalfinance.tracker.domain.model.PeriodInsights
 import com.personalfinance.tracker.domain.model.RecurringItem
 import com.personalfinance.tracker.domain.model.SavingsGoal
 import com.personalfinance.tracker.domain.model.SplitBillBreakdown
 import com.personalfinance.tracker.domain.model.Transaction
 import com.personalfinance.tracker.domain.model.TransactionType
 import com.personalfinance.tracker.domain.model.Wallet
+import com.personalfinance.tracker.domain.model.WalletBalance
 import com.personalfinance.tracker.domain.util.BackupJsonCodec
 import com.personalfinance.tracker.domain.util.CsvExporter
 import com.personalfinance.tracker.domain.util.CsvImportResult
@@ -38,8 +42,9 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.time.Instant
@@ -68,6 +73,43 @@ private data class PlanningBundle(
     val allTimeBalance: Long,
     val goals: List<SavingsGoal>,
     val debts: List<DebtRecord>
+)
+
+private data class BaseComputedState(
+    val selectedMonth: YearMonth,
+    val today: LocalDate,
+    val allTimeNetBalanceMinor: Long,
+    val monthComparison: MonthComparison?,
+    val wallets: List<Wallet>,
+    val walletById: Map<Long, Wallet>,
+    val walletBalances: List<WalletBalance>,
+    val allCategories: List<CategoryItem>,
+    val categoryByKey: Map<String, CategoryItem>,
+    val customCategories: List<CategoryItem>,
+    val recurringItems: List<RecurringItem>,
+    val pendingRecurringItems: List<RecurringItem>,
+    val savingsGoals: List<SavingsGoal>,
+    val debts: List<DebtRecord>,
+    val totalGoalsSavedMinor: Long,
+    val totalOwedToMeMinor: Long,
+    val totalIOweMinor: Long,
+    val sixMonthTrend: List<MonthlyTrendPoint>,
+    val monthlyTransactions: List<Transaction>,
+    val recentTransactions: List<Transaction>,
+    val summary: MonthlySummary,
+    val overallBudget: BudgetProgress,
+    val categoryBudgets: List<BudgetProgress>,
+    val availableTags: List<String>
+)
+
+private data class FilteredHistoryState(
+    val filters: FilterState,
+    val grouped: List<DateTransactionGroup>
+)
+
+private data class InsightsState(
+    val range: InsightRange,
+    val insights: PeriodInsights
 )
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -113,17 +155,16 @@ class FinanceViewModel(
         )
     }
 
-    val uiState: StateFlow<FinanceUiState> = combine(
+    private val baseComputedFlow = combine(
         coreDataFlow,
-        planningDataFlow,
-        filterStateFlow,
-        insightRangeFlow
-    ) { core, planning, filters, insightRange ->
+        planningDataFlow
+    ) { core, planning ->
         val budgetsMap = planning.budgets
         val allTimeBalance = planning.allTimeBalance
         val month = core.month
         val allCategories = CategoryItem.BUILT_IN + core.customCategories
-        val walletNameById = core.wallets.associate { it.id to it.name }
+        val categoryByKey = allCategories.associateBy { it.key }
+        val walletById = core.wallets.associateBy { it.id }
 
         val monthStart = month.atDay(1)
         val monthEnd = month.atEndOfMonth()
@@ -194,8 +235,55 @@ class FinanceViewModel(
             .distinct()
             .sorted()
 
+        val totalGoalsSaved = planning.goals.fold(0L) { acc, g -> acc + g.savedMinorUnits }
+        val totalOwedToMe = planning.debts
+            .filter { !it.isFullyPaid && it.direction == DebtDirection.OWED_TO_ME }
+            .fold(0L) { acc, d -> acc + d.remainingMinorUnits }
+        val totalIOwe = planning.debts
+            .filter { !it.isFullyPaid && it.direction == DebtDirection.I_OWE }
+            .fold(0L) { acc, d -> acc + d.remainingMinorUnits }
+
+        BaseComputedState(
+            selectedMonth = month,
+            today = LocalDate.now(),
+            allTimeNetBalanceMinor = allTimeBalance,
+            monthComparison = monthComparison,
+            wallets = core.wallets,
+            walletById = walletById,
+            walletBalances = walletBalances,
+            allCategories = allCategories,
+            categoryByKey = categoryByKey,
+            customCategories = core.customCategories,
+            recurringItems = core.recurringItems,
+            pendingRecurringItems = pendingRecurring,
+            savingsGoals = planning.goals,
+            debts = planning.debts,
+            totalGoalsSavedMinor = totalGoalsSaved,
+            totalOwedToMeMinor = totalOwedToMe,
+            totalIOweMinor = totalIOwe,
+            sixMonthTrend = sixMonthTrend,
+            monthlyTransactions = monthlyTransactions,
+            recentTransactions = monthlyTransactions.take(5),
+            summary = summary,
+            overallBudget = overallBudget,
+            categoryBudgets = categoryBudgets,
+            availableTags = availableTags
+        )
+    }
+        .flowOn(Dispatchers.Default)
+        .shareIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000L),
+            replay = 1
+        )
+
+    // Filtering runs independently so typing in Search never recomputes charts, budgets, or insights.
+    private val filteredHistoryFlow = combine(
+        baseComputedFlow,
+        filterStateFlow
+    ) { base, filters ->
         val query = filters.searchQuery.trim().lowercase().removePrefix("#")
-        val filtered = monthlyTransactions.filter { tx ->
+        val filtered = base.monthlyTransactions.filter { tx ->
             val matchesType = filters.typeFilter == null || tx.type == filters.typeFilter
             val matchesCategory = filters.categoryFilterKey == null ||
                 tx.categoryKey == filters.categoryFilterKey
@@ -203,8 +291,9 @@ class FinanceViewModel(
                 tx.walletId == filters.walletFilterId ||
                 tx.toWalletId == filters.walletFilterId
             val matchesTag = filters.tagFilter == null || filters.tagFilter in tx.tags
-            val catDisplay = CategoryItem.resolve(tx.categoryKey, allCategories).displayName
-            val walletDisplay = walletNameById[tx.walletId].orEmpty()
+            val catDisplay = base.categoryByKey[tx.categoryKey]?.displayName
+                ?: CategoryItem.resolve(tx.categoryKey, base.allCategories).displayName
+            val walletDisplay = base.walletById[tx.walletId]?.name.orEmpty()
             val matchesQuery = query.isEmpty() ||
                 tx.note.lowercase().contains(query) ||
                 catDisplay.lowercase().contains(query) ||
@@ -230,19 +319,20 @@ class FinanceViewModel(
                 )
             }
 
-        val totalGoalsSaved = planning.goals.fold(0L) { acc, g -> acc + g.savedMinorUnits }
-        val totalOwedToMe = planning.debts
-            .filter { !it.isFullyPaid && it.direction == DebtDirection.OWED_TO_ME }
-            .fold(0L) { acc, d -> acc + d.remainingMinorUnits }
-        val totalIOwe = planning.debts
-            .filter { !it.isFullyPaid && it.direction == DebtDirection.I_OWE }
-            .fold(0L) { acc, d -> acc + d.remainingMinorUnits }
+        FilteredHistoryState(filters = filters, grouped = grouped)
+    }.flowOn(Dispatchers.Default)
 
+    // Period insights compute independently of History search/filter changes.
+    private val insightsStateFlow = combine(
+        coreDataFlow,
+        insightRangeFlow
+    ) { core, insightRange ->
         val todayDate = LocalDate.now()
+        val allCategories = CategoryItem.BUILT_IN + core.customCategories
         val (insightStart, insightEnd) = when (insightRange) {
             InsightRange.THIS_WEEK -> Pair(todayDate.minusDays(6), todayDate)
             InsightRange.LAST_30_DAYS -> Pair(todayDate.minusDays(29), todayDate)
-            InsightRange.SELECTED_MONTH -> Pair(month.atDay(1), month.atEndOfMonth())
+            InsightRange.SELECTED_MONTH -> Pair(core.month.atDay(1), core.month.atEndOfMonth())
             InsightRange.THIS_YEAR -> Pair(LocalDate.of(todayDate.year, 1, 1), todayDate)
         }
         val periodInsights = FinanceCalculator.calculatePeriodInsights(
@@ -251,41 +341,50 @@ class FinanceViewModel(
             endDate = insightEnd,
             allCategories = allCategories
         )
+        InsightsState(range = insightRange, insights = periodInsights)
+    }.flowOn(Dispatchers.Default)
 
+    val uiState: StateFlow<FinanceUiState> = combine(
+        baseComputedFlow,
+        filteredHistoryFlow,
+        insightsStateFlow
+    ) { base, history, insights ->
         FinanceUiState(
-            selectedMonth = month,
-            today = todayDate,
-            allTimeNetBalanceMinor = allTimeBalance,
-            monthComparison = monthComparison,
-            wallets = core.wallets,
-            walletBalances = walletBalances,
-            allCategories = allCategories,
-            customCategories = core.customCategories,
-            recurringItems = core.recurringItems,
-            pendingRecurringItems = pendingRecurring,
-            savingsGoals = planning.goals,
-            debts = planning.debts,
-            totalGoalsSavedMinor = totalGoalsSaved,
-            totalOwedToMeMinor = totalOwedToMe,
-            totalIOweMinor = totalIOwe,
-            sixMonthTrend = sixMonthTrend,
-            insightRange = insightRange,
-            periodInsights = periodInsights,
-            monthlyTransactions = monthlyTransactions,
-            recentTransactions = monthlyTransactions.take(5),
-            groupedFilteredTransactions = grouped,
-            summary = summary,
-            overallBudget = overallBudget,
-            categoryBudgets = categoryBudgets,
-            searchQuery = filters.searchQuery,
-            typeFilter = filters.typeFilter,
-            categoryFilterKey = filters.categoryFilterKey,
-            walletFilterId = filters.walletFilterId,
-            tagFilter = filters.tagFilter,
-            availableTags = availableTags
+            selectedMonth = base.selectedMonth,
+            today = base.today,
+            allTimeNetBalanceMinor = base.allTimeNetBalanceMinor,
+            monthComparison = base.monthComparison,
+            wallets = base.wallets,
+            walletBalances = base.walletBalances,
+            allCategories = base.allCategories,
+            customCategories = base.customCategories,
+            recurringItems = base.recurringItems,
+            pendingRecurringItems = base.pendingRecurringItems,
+            savingsGoals = base.savingsGoals,
+            debts = base.debts,
+            totalGoalsSavedMinor = base.totalGoalsSavedMinor,
+            totalOwedToMeMinor = base.totalOwedToMeMinor,
+            totalIOweMinor = base.totalIOweMinor,
+            sixMonthTrend = base.sixMonthTrend,
+            insightRange = insights.range,
+            periodInsights = insights.insights,
+            monthlyTransactions = base.monthlyTransactions,
+            recentTransactions = base.recentTransactions,
+            groupedFilteredTransactions = history.grouped,
+            summary = base.summary,
+            overallBudget = base.overallBudget,
+            categoryBudgets = base.categoryBudgets,
+            searchQuery = history.filters.searchQuery,
+            typeFilter = history.filters.typeFilter,
+            categoryFilterKey = history.filters.categoryFilterKey,
+            walletFilterId = history.filters.walletFilterId,
+            tagFilter = history.filters.tagFilter,
+            availableTags = base.availableTags,
+            walletById = base.walletById,
+            categoryByKey = base.categoryByKey
         )
     }
-        .flowOn(Dispatchers.Default)
+        .distinctUntilChanged()
         .stateIn(
             scope = viewModelScope,
             started = SharingStarted.WhileSubscribed(5_000L),

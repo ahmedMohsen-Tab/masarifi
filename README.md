@@ -5,12 +5,12 @@
 An offline-first Android app built with Kotlin, Jetpack Compose (Material 3), and Room (KSP) to track personal income, expenses, and monthly budgets in **EGP**.
 
 ## Features
-- **Dashboard:** Current monthly net balance, all-time total balance, month-over-month spending comparison, multi-wallet balance strip, pending recurring bills quick-log card, 6-month Income vs. Expense Canvas bar chart, custom Compose Canvas donut chart + category progress bars, budget quick view, and recent transactions.
+- **Dashboard:** Gradient Hero Balance card (monthly net balance, all-time total balance, month-over-month spending comparison), 1-tap Quick Actions (`Expense`, `Income`, `Transfer`), multi-wallet balance strip, pending recurring bills quick-log card, 6-month Income vs. Expense Canvas bar chart, custom Compose Canvas donut chart + animated category progress bars, budget quick view, and recent transactions.
 - **Multiple Wallets & Transfers:** Built-in **Cash**, **Bank Card**, and **E-Wallet** accounts plus custom wallets and wallet-to-wallet transfers (excluded from income/expense inflation).
 - **Recurring Bills & Salary:** Save fixed monthly items (Salary, Rent, Internet, etc.) and log them for any month in 1 tap.
 - **Custom Categories:** Create, rename, recolor, and budget your own expense or income categories.
-- **Fast Add / Edit Flow:** Expense/Income/Transfer toggle, exact decimal EGP input, quick-add amount chips (`+20`, `+50`, `+100`, `+200`, `+500`), wallet & category chips, date picker, optional notes, `#tags`, and receipt photo attachments.
-- **Transactions History:** Date-grouped list, search (including `#tag` search), type/wallet/category/`#tag` filters with 1-tap clear, swipe-to-delete with **Undo**, and 1-tap duplicate for today.
+- **Fast Add / Edit Flow:** Auto-focused amount input with built-in exact-integer math operators (`+`, `−`, `×`, `÷`, `=`), quick-add chips (`+20`, `+50`, `+100`, `+200`, `+500`), Expense/Income/Transfer toggle, wallet & category chips, date picker, optional notes, `#tags`, receipt photo attachments, and home-icon long-press app shortcuts.
+- **Transactions History:** Date-grouped list, instant search (including `#tag` search) decoupled from heavy analytics recalculation, compact collapsible `Filters` panel with active badge count, swipe-to-delete with haptic feedback & **Undo**, and 1-tap duplicate for today.
 - **Monthly Budget Tracker:** Overall monthly spending cap plus optional per-category limits (built-in & custom) with **80%** warning and **100%** over-limit visual indicators and instant post-save alerts.
 - **Money Planning (Goals & Debts Tab):**
   - **Savings Goals:** Create savings targets with colors and target dates, deposit from any wallet (with optional wallet deduction), and track exact progress bars.

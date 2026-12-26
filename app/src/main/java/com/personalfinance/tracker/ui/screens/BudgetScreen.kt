@@ -1,5 +1,7 @@
 package com.personalfinance.tracker.ui.screens
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -107,7 +109,7 @@ fun BudgetScreen(
         ),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        item {
+        item(key = "overall_budget") {
             BudgetCard(
                 progress = uiState.overallBudget,
                 isOverall = true,
@@ -116,7 +118,7 @@ fun BudgetScreen(
             )
         }
 
-        item {
+        item(key = "recurring_section") {
             RecurringSectionCard(
                 uiState = uiState,
                 onAddClick = { showNewRecurringDialog = true },
@@ -125,7 +127,7 @@ fun BudgetScreen(
             )
         }
 
-        item {
+        item(key = "category_limits_header") {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -437,9 +439,14 @@ private fun BudgetCard(
             } else {
                 val fraction = (progress.spentMinorUnits.toFloat() / progress.limitMinorUnits.toFloat())
                     .coerceIn(0f, 1f)
+                val animatedFraction by animateFloatAsState(
+                    targetValue = fraction,
+                    animationSpec = tween(durationMillis = 400),
+                    label = "budget_progress_${progress.budgetKey}"
+                )
 
                 LinearProgressIndicator(
-                    progress = { fraction },
+                    progress = { animatedFraction },
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(10.dp)

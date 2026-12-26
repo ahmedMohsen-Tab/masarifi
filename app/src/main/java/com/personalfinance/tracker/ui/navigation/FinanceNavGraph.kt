@@ -55,7 +55,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.fragment.app.FragmentActivity
@@ -120,10 +122,12 @@ fun FinanceNavGraph(
     settingsRepository: SettingsRepository,
     hostActivity: FragmentActivity,
     openAddRequestToken: Int,
+    openAddInitialTypeName: String,
     onExternalActivityStarting: () -> Unit
 ) {
     val strings = LocalAppStrings.current
     val currency = LocalCurrencyCode.current
+    val haptic = LocalHapticFeedback.current
     val navController = rememberNavController()
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
@@ -302,7 +306,8 @@ fun FinanceNavGraph(
 
     LaunchedEffect(openAddRequestToken) {
         if (openAddRequestToken > 0) {
-            navController.navigate(addEditRoute(0L)) {
+            val type = TransactionType.fromNameOrDefault(openAddInitialTypeName)
+            navController.navigate(addEditRoute(0L, type)) {
                 launchSingleTop = true
             }
         }
@@ -441,6 +446,7 @@ fun FinanceNavGraph(
                             NavigationBarItem(
                                 selected = isSelected,
                                 onClick = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                     if (isSelected) {
                                         coroutineScope.launch {
                                             when (tab) {
@@ -473,7 +479,7 @@ fun FinanceNavGraph(
             ) { innerPadding ->
                 HorizontalPager(
                     state = pagerState,
-                    beyondViewportPageCount = 3,
+                    beyondViewportPageCount = 1,
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(innerPadding)
@@ -484,6 +490,9 @@ fun FinanceNavGraph(
                             onTransactionClick = openTransactionEditor,
                             onCategoryClick = openCategoryInHistory,
                             onWalletClick = openWalletInHistory,
+                            onQuickAddClick = { type ->
+                                navController.navigate(addEditRoute(0L, type))
+                            },
                             onTransferClick = {
                                 navController.navigate(addEditRoute(0L, TransactionType.TRANSFER))
                             },

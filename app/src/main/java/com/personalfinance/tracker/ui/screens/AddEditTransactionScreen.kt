@@ -62,10 +62,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -125,6 +129,8 @@ fun AddEditTransactionScreen(
     val strings = LocalAppStrings.current
     val currency = LocalCurrencyCode.current
     val context = LocalContext.current
+    val haptic = LocalHapticFeedback.current
+    val amountFocusRequester = remember { FocusRequester() }
     val coroutineScope = rememberCoroutineScope()
     val fullDateFormatter = remember(strings.locale) {
         DateTimeFormatter.ofPattern("EEE, MMM d, yyyy", strings.locale)
@@ -241,6 +247,8 @@ fun AddEditTransactionScreen(
                     hasLoadedExisting = true
                 }
             }
+        } else {
+            runCatching { amountFocusRequester.requestFocus() }
         }
     }
 
@@ -347,13 +355,22 @@ fun AddEditTransactionScreen(
             }
 
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                val hasMathOp = MoneyFormatter.hasMathOperator(amountText)
+                val evaluatedPreviewMinor = if (hasMathOp) {
+                    MoneyFormatter.evaluateAmountExpressionToMinorUnits(amountText)
+                } else {
+                    null
+                }
+
                 OutlinedTextField(
                     value = amountText,
                     onValueChange = { raw ->
-                        amountText = MoneyFormatter.sanitizeAmountInput(raw)
+                        amountText = MoneyFormatter.sanitizeAmountOrExpressionInput(raw)
                         amountError = null
                     },
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .focusRequester(amountFocusRequester),
                     label = { Text(strings.amount) },
                     prefix = {
                         Text(
@@ -362,19 +379,66 @@ fun AddEditTransactionScreen(
                         )
                     },
                     placeholder = { Text("0.00") },
+                    trailingIcon = if (evaluatedPreviewMinor != null) {
+                        {
+                            TextButton(
+                                onClick = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    amountText = MoneyFormatter.formatPlainDecimal(evaluatedPreviewMinor)
+                                    amountError = null
+                                }
+                            ) {
+                                Text(
+                                    text = "= ${MoneyFormatter.formatNumberOnly(evaluatedPreviewMinor)}",
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+                    } else {
+                        null
+                    },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     singleLine = true,
                     isError = amountError != null,
                     supportingText = amountError?.let { msg -> { Text(msg) } }
                 )
 
-                LazyRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
+                // Quick inline math operators (+, -, ×, ÷, =)
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(listOf("+" to "+", "-" to "−", "*" to "×", "/" to "÷")) { (op, label) ->
+                        AssistChip(
+                            onClick = {
+                                if (amountText.isNotEmpty()) {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    amountText = MoneyFormatter.sanitizeAmountOrExpressionInput(amountText + op)
+                                    amountError = null
+                                }
+                            },
+                            label = { Text(label, fontWeight = FontWeight.Bold) }
+                        )
+                    }
+                    if (evaluatedPreviewMinor != null) {
+                        item(key = "eval_math") {
+                            AssistChip(
+                                onClick = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    amountText = MoneyFormatter.formatPlainDecimal(evaluatedPreviewMinor)
+                                    amountError = null
+                                },
+                                label = {
+                                    Text(
+                                        text = "= ${MoneyFormatter.formatNumberOnly(evaluatedPreviewMinor)}",
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            )
+                        }
+                    }
                     items(QUICK_ADD_EGP_AMOUNTS) { addMajor ->
                         AssistChip(
                             onClick = {
-                                val currentMinor = MoneyFormatter.parseToMinorUnits(amountText) ?: 0L
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                val currentMinor = MoneyFormatter.evaluateAmountExpressionToMinorUnits(amountText) ?: 0L
                                 val addedMinor = addMajor * MoneyFormatter.MINOR_UNITS_PER_MAJOR
                                 val nextMinor = try {
                                     Math.addExact(currentMinor, addedMinor)
@@ -391,6 +455,7 @@ fun AddEditTransactionScreen(
                         item(key = "clear_amount") {
                             AssistChip(
                                 onClick = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                     amountText = ""
                                     amountError = null
                                 },
@@ -722,7 +787,7 @@ fun AddEditTransactionScreen(
                 enabled = !isSubmitting,
                 onClick = {
                     if (isSubmitting) return@Button
-                    val minorUnits = MoneyFormatter.parseToMinorUnits(amountText)
+                    val minorUnits = MoneyFormatter.evaluateAmountExpressionToMinorUnits(amountText)
                     if (minorUnits == null || minorUnits <= 0L) {
                         amountError = strings.invalidAmountError
                         return@Button
@@ -732,6 +797,7 @@ fun AddEditTransactionScreen(
                         return@Button
                     }
 
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     isSubmitting = true
                     onSave(
                         if (isEditing) transactionId else 0L,

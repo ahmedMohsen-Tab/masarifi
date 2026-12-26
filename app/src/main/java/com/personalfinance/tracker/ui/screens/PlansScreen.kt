@@ -1,5 +1,7 @@
 package com.personalfinance.tracker.ui.screens
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -523,8 +525,13 @@ private fun SavingsGoalCard(
                 }
             }
 
+            val animatedGoalProgress by animateFloatAsState(
+                targetValue = fraction,
+                animationSpec = tween(durationMillis = 400),
+                label = "goal_progress_${goal.id}"
+            )
             LinearProgressIndicator(
-                progress = { fraction },
+                progress = { animatedGoalProgress },
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(10.dp)
@@ -627,8 +634,13 @@ private fun DebtCard(
                 }
             }
 
+            val animatedDebtProgress by animateFloatAsState(
+                targetValue = if (debt.isFullyPaid) 1f else fraction,
+                animationSpec = tween(durationMillis = 400),
+                label = "debt_progress_${debt.id}"
+            )
             LinearProgressIndicator(
-                progress = { if (debt.isFullyPaid) 1f else fraction },
+                progress = { animatedDebtProgress },
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(8.dp)

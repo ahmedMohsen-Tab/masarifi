@@ -1,5 +1,7 @@
 package com.personalfinance.tracker.domain.util
 
+import java.math.BigInteger
+
 /**
  * Exact integer money helper using minor units (piasters for EGP: 1 EGP = 100 piasters).
  * Never uses Float or Double for parsing, storage, or formatting.
@@ -40,6 +42,136 @@ object MoneyFormatter {
             }
         }
         return sb.toString()
+    }
+
+    /**
+     * Cleans live keyboard input for amount + simple inline math expressions (e.g. "45+30*2").
+     */
+    fun sanitizeAmountOrExpressionInput(rawInput: String): String {
+        val sb = StringBuilder(rawInput.length)
+        var lastWasOp = true
+        var seenDotInCurrentNumber = false
+        var wholeDigits = 0
+        var decimalDigits = 0
+
+        for (rawCh in rawInput) {
+            val ch = when (rawCh) {
+                '×', 'x', 'X' -> '*'
+                '÷' -> '/'
+                '−' -> '-'
+                else -> rawCh
+            }
+            when {
+                ch.isDigit() -> {
+                    if (!seenDotInCurrentNumber && wholeDigits < MAX_WHOLE_DIGITS) {
+                        sb.append(ch)
+                        wholeDigits++
+                        lastWasOp = false
+                    } else if (seenDotInCurrentNumber && decimalDigits < MAX_DECIMAL_DIGITS) {
+                        sb.append(ch)
+                        decimalDigits++
+                        lastWasOp = false
+                    }
+                }
+                ch == '.' && !seenDotInCurrentNumber -> {
+                    seenDotInCurrentNumber = true
+                    sb.append(ch)
+                    lastWasOp = false
+                }
+                ch == '+' || ch == '-' || ch == '*' || ch == '/' -> {
+                    if (!lastWasOp && sb.length < 48) {
+                        sb.append(ch)
+                        lastWasOp = true
+                        seenDotInCurrentNumber = false
+                        wholeDigits = 0
+                        decimalDigits = 0
+                    } else if (sb.isNotEmpty() && lastWasOp) {
+                        // Replace trailing operator when user changes their mind
+                        sb.setCharAt(sb.length - 1, ch)
+                    }
+                }
+            }
+        }
+        return sb.toString()
+    }
+
+    /**
+     * Returns true when the input contains a math operator (+, -, *, /).
+     */
+    fun hasMathOperator(input: String): Boolean {
+        return input.any { it == '+' || it == '-' || it == '*' || it == '/' }
+    }
+
+    /**
+     * Evaluates either a plain amount ("125.50") or an arithmetic expression ("45+30*2", "300/3")
+     * using exact BigInteger minor-unit math (zero Float/Double). Returns null if malformed,
+     * divide-by-zero, <= 0, or overflows Long.
+     */
+    fun evaluateAmountExpressionToMinorUnits(rawInput: String): Long? {
+        val trimmed = rawInput.trim().replace(",", "").replace(" ", "")
+        if (trimmed.isEmpty()) return null
+        if (!hasMathOperator(trimmed)) return parseToMinorUnits(trimmed)
+
+        val numbers = mutableListOf<BigInteger>()
+        val ops = mutableListOf<Char>()
+        val token = StringBuilder()
+
+        for (ch in trimmed) {
+            if (ch == '+' || ch == '-' || ch == '*' || ch == '/') {
+                if (token.isEmpty()) return null
+                val parsed = parseToMinorUnits(token.toString()) ?: return null
+                numbers.add(BigInteger.valueOf(parsed))
+                ops.add(ch)
+                token.setLength(0)
+            } else {
+                token.append(ch)
+            }
+        }
+        if (token.isEmpty()) return null
+        val lastNum = parseToMinorUnits(token.toString()) ?: return null
+        numbers.add(BigInteger.valueOf(lastNum))
+
+        if (numbers.size != ops.size + 1) return null
+
+        val scale = BigInteger.valueOf(MINOR_UNITS_PER_MAJOR)
+        val halfScale = BigInteger.valueOf(MINOR_UNITS_PER_MAJOR / 2L)
+
+        // First pass: * and /
+        val reducedNums = mutableListOf(numbers[0])
+        val reducedOps = mutableListOf<Char>()
+        for (i in ops.indices) {
+            val op = ops[i]
+            val rhs = numbers[i + 1]
+            when (op) {
+                '*' -> {
+                    val lhs = reducedNums.removeAt(reducedNums.lastIndex)
+                    val prod = lhs.multiply(rhs).add(halfScale).divide(scale)
+                    reducedNums.add(prod)
+                }
+                '/' -> {
+                    if (rhs == BigInteger.ZERO) return null
+                    val lhs = reducedNums.removeAt(reducedNums.lastIndex)
+                    val halfRhs = rhs.divide(BigInteger.valueOf(2L))
+                    val quot = lhs.multiply(scale).add(halfRhs).divide(rhs)
+                    reducedNums.add(quot)
+                }
+                else -> {
+                    reducedOps.add(op)
+                    reducedNums.add(rhs)
+                }
+            }
+        }
+
+        // Second pass: + and -
+        var acc = reducedNums[0]
+        for (i in reducedOps.indices) {
+            val rhs = reducedNums[i + 1]
+            acc = if (reducedOps[i] == '+') acc.add(rhs) else acc.subtract(rhs)
+        }
+
+        if (acc <= BigInteger.ZERO) return null
+        if (acc > BigInteger.valueOf(Long.MAX_VALUE)) return null
+        return acc.toLong()
     }
 
     /**

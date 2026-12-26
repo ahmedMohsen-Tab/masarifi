@@ -1,5 +1,8 @@
 package com.personalfinance.tracker.domain.model
 
+import androidx.compose.runtime.Immutable
+
+@Immutable
 data class Wallet(
     val id: Long = 0L,
     val name: String,
@@ -17,6 +20,7 @@ data class Wallet(
     }
 }
 
+@Immutable
 data class WalletBalance(
     val wallet: Wallet,
     val balanceMinorUnits: Long

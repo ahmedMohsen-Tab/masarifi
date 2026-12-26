@@ -1,9 +1,12 @@
 package com.personalfinance.tracker
 
 import android.content.Intent
+import android.graphics.Color as AndroidColor
 import android.os.Bundle
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
@@ -54,6 +57,7 @@ class MainActivity : FragmentActivity() {
 
     private var lockedState = mutableStateOf(false)
     private var openAddRequestToken = mutableIntStateOf(0)
+    private var openAddInitialTypeName = mutableStateOf("EXPENSE")
     private var suppressNextRelock = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -67,8 +71,8 @@ class MainActivity : FragmentActivity() {
         if (savedInstanceState == null && settingsRepository.current().appLockEnabled) {
             lockedState.value = true
         }
-        if (savedInstanceState == null && intent?.getBooleanExtra(EXTRA_OPEN_ADD_TRANSACTION, false) == true) {
-            openAddRequestToken.intValue++
+        if (savedInstanceState == null) {
+            handleLaunchIntent(intent)
         }
 
         setContent {
@@ -83,6 +87,22 @@ class MainActivity : FragmentActivity() {
                 AppThemeMode.SYSTEM -> isSystemInDarkTheme()
                 AppThemeMode.LIGHT -> false
                 AppThemeMode.DARK -> true
+            }
+
+            DisposableEffect(darkTheme) {
+                enableEdgeToEdge(
+                    statusBarStyle = if (darkTheme) {
+                        SystemBarStyle.dark(AndroidColor.TRANSPARENT)
+                    } else {
+                        SystemBarStyle.light(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT)
+                    },
+                    navigationBarStyle = if (darkTheme) {
+                        SystemBarStyle.dark(AndroidColor.TRANSPARENT)
+                    } else {
+                        SystemBarStyle.light(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT)
+                    }
+                )
+                onDispose {}
             }
 
             PersonalFinanceTheme(darkTheme = darkTheme) {
@@ -129,6 +149,7 @@ class MainActivity : FragmentActivity() {
                             settingsRepository = settingsRepository,
                             hostActivity = this@MainActivity,
                             openAddRequestToken = openAddRequestToken.intValue,
+                            openAddInitialTypeName = openAddInitialTypeName.value,
                             onExternalActivityStarting = { suppressNextRelock = true }
                         )
 
@@ -147,7 +168,14 @@ class MainActivity : FragmentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        if (intent.getBooleanExtra(EXTRA_OPEN_ADD_TRANSACTION, false)) {
+        handleLaunchIntent(intent)
+    }
+
+    private fun handleLaunchIntent(intent: Intent?) {
+        if (intent == null) return
+        val requestedType = intent.getStringExtra(EXTRA_INITIAL_TRANSACTION_TYPE)
+        if (intent.getBooleanExtra(EXTRA_OPEN_ADD_TRANSACTION, false) || !requestedType.isNullOrBlank()) {
+            openAddInitialTypeName.value = requestedType ?: "EXPENSE"
             openAddRequestToken.intValue++
         }
     }
@@ -166,6 +194,7 @@ class MainActivity : FragmentActivity() {
 
     companion object {
         const val EXTRA_OPEN_ADD_TRANSACTION = "open_add_transaction"
+        const val EXTRA_INITIAL_TRANSACTION_TYPE = "initial_transaction_type"
     }
 }
 

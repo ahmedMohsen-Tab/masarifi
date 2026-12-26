@@ -1,8 +1,10 @@
 package com.personalfinance.tracker.domain.model
 
+import androidx.compose.runtime.Immutable
 import java.math.BigInteger
 import java.time.LocalDate
 
+@Immutable
 data class SavingsGoal(
     val id: Long = 0L,
     val name: String,
